@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ФотоЗачёт</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#f4f2ee; --panel:#ffffff; --ink:#1d1b18; --muted:#6f6a62; --line:#e2ddd4;
+  --accent:#b4441f; --accent-ink:#fff; --ok:#2f7d4f; --bad:#b3261e; --warn:#c58a00; --soft:#faf8f4;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:16px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:24px;padding:12px 24px;background:#1d1b18;color:#f4f2ee}
+header .logo{font-weight:700;font-size:20px;letter-spacing:.3px}
+header .logo span{color:#e8865f}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;color:#cfc9bf;font:inherit;padding:8px 14px;border-radius:8px;cursor:pointer}
+nav button.on{background:#3a3631;color:#fff}
+nav button:hover{color:#fff}
+header .sp{flex:1}
+main{padding:24px;max-width:1400px;margin:0 auto}
+h2{margin:0 0 16px;font-size:22px}
+h3{margin:0 0 10px;font-size:17px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+.row{display:flex;gap:16px;flex-wrap:wrap}
+.col{flex:1;min-width:260px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input[type=text],input[type=number],input[type=date],select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font:inherit;background:#fff;color:var(--ink)}
+textarea{min-height:120px;resize:vertical}
+.chk{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--ink);font-size:15px}
+button.b{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);padding:9px 16px;border-radius:9px;cursor:pointer}
+button.b:hover{border-color:#bdb5a8}
+button.p{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.p:hover{filter:brightness(1.07)}
+button.danger{color:var(--bad)}
+button.sm{padding:5px 10px;font-size:14px}
+button:disabled{opacity:.45;cursor:default}
+.muted{color:var(--muted)}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th,.tbl td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl th{font-size:13px;color:var(--muted);font-weight:600}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;background:#eee9e1}
+.pill.ok{background:#dcefe3;color:var(--ok)} .pill.bad{background:#f6dcda;color:var(--bad)} .pill.wait{background:#fbefcf;color:#7a5600}
+
+/* экзамен */
+.exam{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+.slist{max-height:calc(100vh - 210px);overflow:auto;padding:8px}
+.st{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border-radius:9px;cursor:pointer}
+.st:hover{background:var(--soft)}
+.st.sel{background:#f3e3da}
+.st .nm{font-weight:500}
+.stage{min-height:calc(100vh - 210px);display:flex;flex-direction:column}
+.who{font-size:30px;font-weight:700;margin-bottom:4px}
+.big-draw{font-size:34px;font-weight:700;padding:28px 56px;border-radius:18px;border:0;background:var(--accent);color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(180,68,31,.3)}
+.big-draw:hover{filter:brightness(1.07)}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:18px;text-align:center}
+.shuffle{font-size:120px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+.ticket{border:2px solid var(--ink);border-radius:16px;padding:24px 28px;background:#fffdf9}
+.ticket .tn{font-size:28px;font-weight:800;margin-bottom:12px}
+.ticket ol{margin:0;padding-left:28px}
+.ticket li{font-size:22px;margin:10px 0;line-height:1.35}
+.timer{font-size:64px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.timer.warn{color:var(--warn)} .timer.over{color:var(--bad);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+.tbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0}
+.grades{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.grades button{font-size:20px;font-weight:700;min-width:70px;padding:12px 18px}
+.grades button.on{outline:3px solid var(--ink)}
+button.g5{background:#2f7d4f;color:#fff;border:0} button.g4{background:#5b9a3a;color:#fff;border:0}
+button.g3{background:#c58a00;color:#fff;border:0} button.g2{background:#b3261e;color:#fff;border:0}
+button.gz{background:#2f7d4f;color:#fff;border:0} button.gn{background:#b3261e;color:#fff;border:0}
+button.gabs{background:#8a847b;color:#fff;border:0}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1d1b18;color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+.fs .exam{grid-template-columns:1fr} .fs .slist-card{display:none}
+.fs header{display:none}
+.proto h1{font-size:20px;text-align:center;margin:4px 0}
+.proto p{margin:4px 0}
+@media print{
+  header,nav,.noprint{display:none!important}
+  body{background:#fff}
+  main{padding:0}
+  .card{border:0;padding:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Фото<span>Зачёт</span></div>
+  <nav id="nav"></nav>
+  <div class="sp"></div>
+  <button class="b sm" onclick="quitApp()" style="background:#3a3631;color:#fff;border-color:#3a3631">Выход</button>
+</header>
+<main id="app"></main>
+<div class="toast" id="toast"></div>
+<input type="file" id="filepick" style="display:none">
+
+<script>
+// ================= состояние =================
+let S = null;           // все данные
+let view = "exam";
+let selStudent = null;  // id выбранного студента в текущем зачёте
+let shuffling = false;
+let tick = null;
+
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = (d) => d ? d.split("-").reverse().join(".") : "";
+const fmtTime = (ts) => ts ? new Date(ts).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
+function rnd(n) { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 2200); }
+
+const TYPES = { zach: "Зачёт", dz: "Дифференцированный зачёт", exam: "Экзамен" };
+const TITLES = { zach: "ПРОТОКОЛ ЗАЧЁТА", dz: "ПРОТОКОЛ ДИФФЕРЕНЦИРОВАННОГО ЗАЧЁТА", exam: "ПРОТОКОЛ ЭКЗАМЕНА" };
+function gradeSet(type) {
+  return type === "zach"
+    ? [["Зачтено", "gz"], ["Не зачтено", "gn"], ["Не явился", "gabs"]]
+    : [["5", "g5"], ["4", "g4"], ["3", "g3"], ["2", "g2"], ["Не явился", "gabs"]];
+}
+const gradeWord = { "5": "5 (отлично)", "4": "4 (хорошо)", "3": "3 (удовлетворительно)", "2": "2 (неудовлетворительно)" };
+
+async function load() {
+  const r = await fetch("/api/state");
+  S = await r.json();
+  if (!S) S = {
+    settings: { college: "Якутский колледж культуры и искусств (ЯККиИ)", discipline: "Мастерство фотосъёмки", teacher: "", minutes: 20 },
+    groups: [], sets: [], sessions: [], activeId: null,
+  };
+  render();
+}
+let saveT = null;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => fetch("/api/state", { method: "POST", body: JSON.stringify(S) }).catch(() => toast("Не удалось сохранить!")), 150);
+}
+const active = () => S.sessions.find((x) => x.id === S.activeId) || null;
+const groupOf = (id) => S.groups.find((g) => g.id === id);
+const setOf = (id) => S.sets.find((s) => s.id === id);
+
+// ================= навигация =================
+function renderNav() {
+  const items = [["exam", "Зачёт"], ["groups", "Группы"], ["sets", "Билеты"], ["history", "Протоколы"], ["settings", "Настройки"]];
+  $("nav").innerHTML = items.map(([k, t]) => `<button class="${view === k ? "on" : ""}" onclick="go('${k}')">${t}</button>`).join("");
+}
+function go(v) { view = v; render(); }
+function render() {
+  renderNav();
+  clearInterval(tick); tick = null;
+  ({ exam: rExam, groups: rGroups, sets: rSets, history: rHistory, settings: rSettings, proto: rProto })[view]();
+}
+
+// ================= ГРУППЫ =================
+let editGroup = null;
+function rGroups() {
+  const g = editGroup ? groupOf(editGroup) : null;
+  $("app").innerHTML = `
+  <h2>Группы и студенты</h2>
+  <div class="row">
+    <div class="col card" style="max-width:380px">
+      <h3>Группы</h3>
+      ${S.groups.length ? "" : `<p class="muted">Групп пока нет.</p>`}
+      ${S.groups.map((x) => `<div class="st ${x.id === editGroup ? "sel" : ""}" onclick="editGroup='${x.id}';render()"><span class="nm">${esc(x.name)}</span><span class="muted">${x.students.length} чел.</span></div>`).join("")}
+      <label>Новая группа</label>
+      <div class="row" style="gap:8px"><input type="text" id="ng" placeholder="Например: ФВТ-21"><button class="b p" onclick="addGroup()">Добавить</button></div>
+    </div>
+    <div class="col card">
+      ${g ? `
+        <div class="row" style="align-items:center;justify-content:space-between"><h3 style="margin:0">${esc(g.name)}</h3>
+        <div><button class="b sm" onclick="renGroup()">Переименовать</button> <button class="b sm danger" onclick="delGroup()">Удалить группу</button></div></div>
+        <table class="tbl" style="margin-top:10px"><tr><th>№</th><th>Фамилия, имя</th><th></th></tr>
+        ${g.students.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td style="text-align:right"><button class="b sm" onclick="renStudent('${s.id}')">Изменить</button> <button class="b sm danger" onclick="delStudent('${s.id}')">✕</button></td></tr>`).join("")}
+        </table>
+        <label>Добавить студентов — по одному в строке (можно вставить список из Excel или Word)</label>
+        <textarea id="ns" placeholder="Иванов Иван&#10;Петрова Мария"></textarea>
+        <div style="margin-top:10px"><button class="b p" onclick="addStudents()">Добавить в группу</button> <button class="b" onclick="sortStudents()">Сортировать по алфавиту</button></div>
+      ` : `<p class="muted">Выберите группу слева или создайте новую.</p>`}
+    </div>
+  </div>`;
+}
+function addGroup() { const n = $("ng").value.trim(); if (!n) return; const g = { id: uid(), name: n, students: [] }; S.groups.push(g); editGroup = g.id; save(); render(); }
+function renGroup() { const g = groupOf(editGroup); const n = prompt("Название группы", g.name); if (n) { g.name = n.trim(); save(); render(); } }
+function delGroup() { if (!confirm("Удалить группу со всеми студентами? Протоколы сохранятся.")) return; S.groups = S.groups.filter((x) => x.id !== editGroup); editGroup = null; save(); render(); }
+function addStudents() {
+  const g = groupOf(editGroup);
+  $("ns").value.split(/\r?\n/).map((s) => s.replace(/^\s*\d+[.)]?\s*/, "").replace(/\t/g, " ").trim()).filter(Boolean)
+    .forEach((n) => g.students.push({ id: uid(), name: n }));
+  save(); render();
+}
+function sortStudents() { const g = groupOf(editGroup); g.students.sort((a, b) => a.name.localeCompare(b.name, "ru")); save(); render(); }
+function renStudent(id) { const g = groupOf(editGroup); const s = g.students.find((x) => x.id === id); const n = prompt("Фамилия, имя", s.name); if (n) { s.name = n.trim(); save(); render(); } }
+function delStudent(id) { const g = groupOf(editGroup); if (!confirm("Удалить студента?")) return; g.students = g.students.filter((x) => x.id !== id); save(); render(); }
+
+// ================= БИЛЕТЫ =================
+let editSet = null;
+function ticketsToText(t) { return t.map((x) => `Билет № ${x.n}\n` + x.q.map((q, i) => `${i + 1}. ${q}`).join("\n")).join("\n\n"); }
+function textToTickets(txt) {
+  const out = []; let cur = null;
+  txt.split(/\r?\n/).forEach((ln) => {
+    const s = ln.trim(); if (!s) return;
+    const m = s.match(/^билет\s*№?\s*(\d+)/i);
+    if (m) { cur = { n: +m[1], q: [] }; out.push(cur); const rest = s.slice(m[0].length).replace(/^[\s.:—-]+/, ""); if (rest) cur.q.push(rest.replace(/^\d+\s*[.)]\s*/, "")); return; }
+    if (cur) cur.q.push(s.replace(/^\d+\s*[.)]\s*/, ""));
+  });
+  return out.filter((t) => t.q.length);
+}
+function rSets() {
+  const s = editSet ? setOf(editSet) : null;
+  $("app").innerHTML = `
+  <h2>Наборы билетов</h2>
+  <div class="row">
+    <div class="col card" style="max-width:380px">
+      <h3>Наборы</h3>
+      ${S.sets.length ? "" : `<p class="muted">Наборов пока нет. Загрузите билеты из файла Word (.docx) или текстового файла.</p>`}
+      ${S.sets.map((x) => `<div class="st ${x.id === editSet ? "sel" : ""}" onclick="editSet='${x.id}';render()"><span class="nm">${esc(x.name)}</span><span class="muted">${x.tickets.length} бил.</span></div>`).join("")}
+      <label>Название нового набора</label>
+      <input type="text" id="nsn" placeholder="Например: 3 семестр, 2 курс">
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="b p" onclick="importSet()">Загрузить из файла…</button>
+        <button class="b" onclick="emptySet()">Ввести вручную</button>
+      </div>
+      <p class="muted" style="font-size:13px;margin-top:12px">Формат: строка «Билет № 1», под ней вопросы — каждый с новой строки. Подходят документы с билетами, выгруженные в Word.</p>
+    </div>
+    <div class="col card">
+      ${s ? `
+        <div class="row" style="align-items:center;justify-content:space-between"><h3 style="margin:0">${esc(s.name)} — ${s.tickets.length} билетов</h3>
+        <div><button class="b sm" onclick="renSet()">Переименовать</button> <button class="b sm danger" onclick="delSet()">Удалить</button></div></div>
+        <label>Билеты (можно править прямо здесь)</label>
+        <textarea id="stxt" style="min-height:55vh;font-size:15px">${esc(ticketsToText(s.tickets))}</textarea>
+        <div style="margin-top:10px"><button class="b p" onclick="saveSetText()">Сохранить изменения</button></div>
+      ` : `<p class="muted">Выберите набор слева.</p>`}
+    </div>
+  </div>`;
+}
+function importSet() {
+  const name = $("nsn").value.trim();
+  const fp = $("filepick"); fp.value = ""; fp.accept = ".docx,.txt";
+  fp.onchange = async () => {
+    const f = fp.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    const r = await fetch("/api/import", { method: "POST", body: fd });
+    if (!r.ok) { alert(await r.text()); return; }
+    const t = await r.json();
+    if (!t || !t.length) { alert("В файле не найдено ни одного билета. Проверьте, что билеты начинаются со строки «Билет № …»."); return; }
+    const s = { id: uid(), name: name || f.name.replace(/\.(docx|txt)$/i, ""), tickets: t };
+    S.sets.push(s); editSet = s.id; save(); render(); toast(`Загружено билетов: ${t.length}`);
+  };
+  fp.click();
+}
+function emptySet() { const name = $("nsn").value.trim() || "Новый набор"; const s = { id: uid(), name, tickets: [] }; S.sets.push(s); editSet = s.id; save(); render(); }
+function saveSetText() { const s = setOf(editSet); const t = textToTickets($("stxt").value); s.tickets = t; save(); render(); toast(`Сохранено билетов: ${t.length}`); }
+function renSet() { const s = setOf(editSet); const n = prompt("Название набора", s.name); if (n) { s.name = n.trim(); save(); render(); } }
+function delSet() { if (!confirm("Удалить набор билетов?")) return; S.sets = S.sets.filter((x) => x.id !== editSet); editSet = null; save(); render(); }
+
+// ================= ЗАЧЁТ =================
+function rExam() {
+  const a = active();
+  if (!a) return rNewSession();
+  const g = groupOf(a.groupId), st = setOf(a.setId);
+  const res = (sid) => a.results.find((r) => r.studentId === sid);
+  const students = a.roster;
+  const done = a.results.filter((r) => r.grade).length;
+  $("app").innerHTML = `
+  <div class="row noprint" style="align-items:center;justify-content:space-between;margin-bottom:12px">
+    <div><h2 style="margin:0">${TYPES[a.type]} · ${esc(g ? g.name : a.groupName)} · ${esc(st ? st.name : a.setName)}</h2>
+    <div class="muted">${fmtDate(a.date)} · оценено ${done} из ${students.length} · на подготовку ${a.minutes} мин</div></div>
+    <div style="display:flex;gap:8px">
+      <button class="b" onclick="toggleFS()">Во весь экран</button>
+      <button class="b p" onclick="finishSession()">Завершить и сформировать протокол</button>
+    </div>
+  </div>
+  <div class="exam">
+    <div class="card slist-card" style="padding:0">
+      <div style="padding:14px 16px 0"><h3>Студенты</h3>
+        <select id="pick" onchange="selectStudent(this.value)"><option value="">— выберите студента —</option>
+        ${students.map((s) => `<option value="${s.id}" ${s.id === selStudent ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
+      </div>
+      <div class="slist">
+      ${students.map((s) => { const r = res(s.id); return `<div class="st ${s.id === selStudent ? "sel" : ""}" onclick="selectStudent('${s.id}')"><span class="nm">${esc(s.name)}</span>${statusPill(r, a)}</div>`; }).join("")}
+      </div>
+    </div>
+    <div class="card stage" id="stage"></div>
+  </div>`;
+  rStage();
+  tick = setInterval(updateTimers, 500);
+}
+function statusPill(r, a) {
+  if (!r) return `<span class="pill">—</span>`;
+  if (r.grade) { const bad = ["Не зачтено", "2", "Не явился"].includes(r.grade); return `<span class="pill ${bad ? "bad" : "ok"}">${esc(r.grade)}</span>`; }
+  if (r.ticketN != null) return `<span class="pill wait" data-left="${r.studentId}">${leftStr(r, a)}</span>`;
+  return `<span class="pill">—</span>`;
+}
+function leftMs(r, a) { return r.start + a.minutes * 60000 + (r.extra || 0) * 60000 - Date.now() + (r.pausedAcc || 0) + (r.pausedAt ? Date.now() - r.pausedAt : 0); }
+function leftStr(r, a) {
+  const ms = leftMs(r, a); const neg = ms < 0; const t = Math.abs(ms) / 1000;
+  const m = Math.floor(t / 60), s = Math.floor(t % 60);
+  return (neg ? "+" : "") + `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+function selectStudent(id) { if (shuffling) return; selStudent = id || null; render(); }
+
+function rStage() {
+  const a = active(); const el = $("stage");
+  if (!selStudent) { el.innerHTML = `<div class="center"><div class="muted" style="font-size:20px">Преподаватель выбирает студента из списка</div></div>`; return; }
+  const s = a.roster.find((x) => x.id === selStudent);
+  const r = a.results.find((x) => x.studentId === selStudent);
+  if (!r || r.ticketN == null) {
+    const left = availableTickets(a).length;
+    el.innerHTML = `<div class="center">
+      <div class="who">${esc(s.name)}</div>
+      <div class="muted">Осталось билетов в колоде: ${left}</div>
+      <div id="shuf" class="shuffle" style="visibility:hidden">00</div>
+      <button class="big-draw" id="drawbtn" onclick="draw()">Тянуть билет</button>
+      <div><button class="b sm" onclick="markAbsent()">Отметить неявку</button></div>
+    </div>`;
+    return;
+  }
+  const gs = gradeSet(a.type);
+  el.innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><div class="who">${esc(s.name)}</div><div class="muted">Билет вытянут в ${fmtTime(r.start)}${r.redraws ? ` · перетягиваний: ${r.redraws}` : ""}</div></div>
+      <div style="text-align:right">
+        <div class="timer" id="bigtimer">${leftStr(r, a)}</div>
+        <div class="tbar" style="justify-content:flex-end;margin:4px 0 0">
+          <button class="b sm" onclick="pauseTimer()">${r.pausedAt ? "Продолжить" : "Пауза"}</button>
+          <button class="b sm" onclick="addMin(5)">+5 мин</button>
+          <button class="b sm" onclick="resetTimer()">Сначала</button>
+        </div>
+      </div>
+    </div>
+    <div class="ticket" style="margin-top:16px">
+      <div class="tn">Билет № ${r.ticketN}</div>
+      <ol>${r.ticketQ.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>
+    </div>
+    ${a.allowRedraw && !r.grade ? `<div style="margin-top:10px"><button class="b sm" onclick="redraw()">Перетянуть билет</button></div>` : ""}
+    <div style="margin-top:20px">
+      <h3>Оценка</h3>
+      <div class="grades">${gs.map(([v, c]) => `<button class="b ${c} ${r.grade === v ? "on" : ""}" onclick="setGrade('${v}')">${v}</button>`).join("")}</div>
+      <label>Примечание (дополнительные вопросы, замечания)</label>
+      <input type="text" id="cmt" value="${esc(r.comment || "")}" oninput="setComment(this.value)">
+      ${r.grade ? `<div style="margin-top:12px"><span class="pill ok">Оценка сохранена: ${esc(r.grade)}</span> <button class="b sm" onclick="nextStudent()">Следующий студент →</button> <button class="b sm" onclick="clearGrade()">Отменить оценку</button></div>` : ""}
+    </div>`;
+}
+function updateTimers() {
+  const a = active(); if (!a) return;
+  document.querySelectorAll("[data-left]").forEach((el) => { const r = a.results.find((x) => x.studentId === el.dataset.left); if (r && !r.grade) el.textContent = leftStr(r, a); });
+  const bt = $("bigtimer");
+  if (bt && selStudent) {
+    const r = a.results.find((x) => x.studentId === selStudent); if (!r) return;
+    bt.textContent = leftStr(r, a);
+    const ms = leftMs(r, a);
+    bt.className = "timer" + (ms < 0 ? " over" : ms < 60000 ? " warn" : "");
+    if (ms <= 0 && !r.beeped && !r.grade) { r.beeped = true; save(); beep(); }
+  }
+}
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.35, 0.7].forEach((t) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ctx.destination); g.gain.setValueAtTime(0.25, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.3); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.3); });
+  } catch (e) {}
+}
+function availableTickets(a, exclude) {
+  const set = setOf(a.setId); const all = set ? set.tickets : a.ticketsSnapshot;
+  let pool = all;
+  if (a.noRepeat) {
+    const used = new Set(a.results.filter((r) => r.ticketN != null).map((r) => r.ticketN));
+    (a.usedExtra || []).forEach((n) => used.add(n));
+    pool = all.filter((t) => !used.has(t.n));
+    if (!pool.length) pool = all; // колода закончилась — начинаем заново
+  }
+  if (exclude != null && pool.length > 1) pool = pool.filter((t) => t.n !== exclude);
+  return pool;
+}
+function animateDraw(pool, done) {
+  shuffling = true;
+  const el = $("shuf"); const btn = $("drawbtn");
+  if (btn) btn.disabled = true;
+  el.style.visibility = "visible";
+  let i = 0; const steps = 22;
+  const stepFn = () => {
+    el.textContent = pool[rnd(pool.length)].n;
+    i++;
+    if (i < steps) setTimeout(stepFn, 40 + i * 9);
+    else { const t = pool[rnd(pool.length)]; el.textContent = t.n; setTimeout(() => { shuffling = false; done(t); }, 500); }
+  };
+  stepFn();
+}
+function draw() {
+  const a = active(); const pool = availableTickets(a);
+  if (!pool.length) { alert("В наборе нет билетов."); return; }
+  animateDraw(pool, (t) => {
+    let r = a.results.find((x) => x.studentId === selStudent);
+    const s = a.roster.find((x) => x.id === selStudent);
+    if (!r) { r = { studentId: selStudent, name: s.name }; a.results.push(r); }
+    Object.assign(r, { ticketN: t.n, ticketQ: t.q.slice(), start: Date.now(), redraws: r.redraws || 0, grade: null, extra: 0, pausedAcc: 0, pausedAt: null, beeped: false });
+    save(); render();
+  });
+}
+function redraw() {
+  const a = active(); const r = a.results.find((x) => x.studentId === selStudent);
+  if (!confirm("Перетянуть билет? Это будет отмечено в протоколе.")) return;
+  a.usedExtra = a.usedExtra || []; a.usedExtra.push(r.ticketN);
+  const old = r.ticketN;
+  r.ticketN = null; rStage();
+  const pool = availableTickets(a, old);
+  animateDraw(pool, (t) => {
+    Object.assign(r, { ticketN: t.n, ticketQ: t.q.slice(), start: Date.now(), redraws: (r.redraws || 0) + 1, prevTickets: [...(r.prevTickets || []), old], extra: 0, pausedAcc: 0, pausedAt: null, beeped: false });
+    save(); render();
+  });
+}
+function markAbsent() {
+  const a = active(); const s = a.roster.find((x) => x.id === selStudent);
+  let r = a.results.find((x) => x.studentId === selStudent);
+  if (!r) { r = { studentId: selStudent, name: s.name }; a.results.push(r); }
+  r.grade = "Не явился"; r.ticketN = r.ticketN ?? null; save(); nextStudent();
+}
+function setGrade(v) { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); r.grade = v; r.gradedAt = Date.now(); save(); render(); }
+function clearGrade() { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); r.grade = null; save(); render(); }
+function setComment(v) { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); r.comment = v; save(); }
+function pauseTimer() { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); if (r.pausedAt) { r.pausedAcc = (r.pausedAcc || 0) + Date.now() - r.pausedAt; r.pausedAt = null; } else r.pausedAt = Date.now(); save(); render(); }
+function addMin(m) { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); r.extra = (r.extra || 0) + m; r.beeped = false; save(); updateTimers(); }
+function resetTimer() { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); Object.assign(r, { start: Date.now(), extra: 0, pausedAcc: 0, pausedAt: null, beeped: false }); save(); render(); }
+function nextStudent() {
+  const a = active();
+  const nx = a.roster.find((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || (!r.grade && r.ticketN == null); });
+  selStudent = nx ? nx.id : null; render();
+}
+function toggleFS() {
+  document.body.classList.toggle("fs");
+  if (document.body.classList.contains("fs")) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.();
+}
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.body.classList.remove("fs"); });
+
+function rNewSession() {
+  const st = S.settings;
+  $("app").innerHTML = `
+  <h2>Новый зачёт / экзамен</h2>
+  ${!S.groups.length || !S.sets.length ? `<div class="card" style="border-color:#e8c9b9;background:#fdf5f0">Для начала добавьте ${!S.groups.length ? `<a href="#" onclick="go('groups')">группу со студентами</a>` : ""}${!S.groups.length && !S.sets.length ? " и " : ""}${!S.sets.length ? `<a href="#" onclick="go('sets')">набор билетов</a>` : ""}.</div>` : ""}
+  <div class="card" style="max-width:760px">
+    <div class="row">
+      <div class="col"><label>Вид аттестации</label><select id="ftype">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      <div class="col"><label>Дата</label><input type="date" id="fdate" value="${today()}"></div>
+    </div>
+    <div class="row">
+      <div class="col"><label>Группа</label><select id="fgroup">${S.groups.map((g) => `<option value="${g.id}">${esc(g.name)} (${g.students.length} чел.)</option>`).join("")}</select></div>
+      <div class="col"><label>Набор билетов</label><select id="fset">${S.sets.map((s) => `<option value="${s.id}">${esc(s.name)} (${s.tickets.length} бил.)</option>`).join("")}</select></div>
+    </div>
+    <label>Дисциплина</label><input type="text" id="fdisc" value="${esc(st.discipline)}">
+    <div class="row">
+      <div class="col"><label>Преподаватель (ФИО)</label><input type="text" id="fteach" value="${esc(st.teacher)}"></div>
+      <div class="col"><label>Члены комиссии (если есть)</label><input type="text" id="fcomm" value=""></div>
+    </div>
+    <div class="row">
+      <div class="col" style="max-width:220px"><label>Время на подготовку, мин</label><input type="number" id="fmin" min="1" max="240" value="${st.minutes || 20}"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="fnorep" checked> Билеты не повторяются, пока колода не закончится</label>
+    <label class="chk"><input type="checkbox" id="fredraw" checked> Разрешить перетягивать билет (фиксируется в протоколе)</label>
+    <div style="margin-top:18px"><button class="b p" onclick="startSession()" ${!S.groups.length || !S.sets.length ? "disabled" : ""}>Начать</button></div>
+  </div>`;
+}
+function startSession() {
+  const g = groupOf($("fgroup").value), s = setOf($("fset").value);
+  if (!g || !g.students.length) { alert("В группе нет студентов."); return; }
+  if (!s || !s.tickets.length) { alert("В наборе нет билетов."); return; }
+  const a = {
+    id: uid(), type: $("ftype").value, date: $("fdate").value, groupId: g.id, groupName: g.name, setId: s.id, setName: s.name,
+    discipline: $("fdisc").value.trim(), teacher: $("fteach").value.trim(), commission: $("fcomm").value.trim(),
+    minutes: Math.max(1, +$("fmin").value || 20), noRepeat: $("fnorep").checked, allowRedraw: $("fredraw").checked,
+    roster: g.students.map((x) => ({ id: x.id, name: x.name })), ticketsSnapshot: s.tickets, results: [], finished: false,
+  };
+  S.settings.teacher = a.teacher; S.settings.discipline = a.discipline; S.settings.minutes = a.minutes;
+  S.sessions.push(a); S.activeId = a.id; selStudent = null; save(); render();
+}
+function finishSession() {
+  const a = active();
+  const left = a.roster.filter((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || !r.grade; }).length;
+  if (left && !confirm(`Без оценки: ${left} чел. Они попадут в протокол как «Не явился». Завершить?`)) return;
+  a.roster.forEach((s) => { let r = a.results.find((x) => x.studentId === s.id); if (!r) { r = { studentId: s.id, name: s.name, ticketN: null }; a.results.push(r); } if (!r.grade) r.grade = "Не явился"; });
+  a.finished = true; a.finishedAt = Date.now(); S.activeId = null; protoId = a.id; save(); go("proto");
+}
+
+// ================= ПРОТОКОЛ =================
+let protoId = null;
+function protoData(a) {
+  const rows = a.roster.map((s, i) => {
+    const r = a.results.find((x) => x.studentId === s.id) || {};
+    let tk = r.ticketN != null ? String(r.ticketN) : "—";
+    if (r.prevTickets && r.prevTickets.length) tk += ` (перетянут: ${r.prevTickets.join(", ")})`;
+    const g = a.type === "zach" ? (r.grade || "") : (gradeWord[r.grade] || r.grade || "");
+    return { n: i + 1, name: s.name, ticket: tk, time: fmtTime(r.start), grade: g, comment: r.comment || "" };
+  });
+  const gs = a.roster.map((s) => (a.results.find((x) => x.studentId === s.id) || {}).grade);
+  const cnt = (v) => gs.filter((x) => x === v).length;
+  const present = gs.filter((x) => x && x !== "Не явился").length;
+  let summary;
+  if (a.type === "zach") {
+    summary = [`Всего в группе: ${a.roster.length}. Явились: ${present}. Не явились: ${cnt("Не явился")}.`, `Зачтено: ${cnt("Зачтено")}. Не зачтено: ${cnt("Не зачтено")}.`,
+      `Успеваемость: ${present ? Math.round(cnt("Зачтено") / present * 100) : 0}%.`];
+  } else {
+    const nums = gs.filter((x) => ["5", "4", "3", "2"].includes(x)).map(Number);
+    const avg = nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2).replace(".", ",") : "—";
+    summary = [`Всего в группе: ${a.roster.length}. Явились: ${present}. Не явились: ${cnt("Не явился")}.`,
+      `«5» — ${cnt("5")}, «4» — ${cnt("4")}, «3» — ${cnt("3")}, «2» — ${cnt("2")}. Средний балл: ${avg}.`,
+      `Успеваемость: ${present ? Math.round((cnt("5") + cnt("4") + cnt("3")) / present * 100) : 0}%. Качество знаний: ${present ? Math.round((cnt("5") + cnt("4")) / present * 100) : 0}%.`];
+  }
+  const fileName = `Протокол_${a.groupName}_${a.setName}_${fmtDate(a.date)}.docx`.replace(/\s+/g, "_");
+  return { college: S.settings.college, title: TITLES[a.type], discipline: a.discipline, group: a.groupName, set: a.setName, date: fmtDate(a.date),
+    teacher: a.teacher, commission: a.commission, rows, summary, fileName };
+}
+function rProto() {
+  const a = S.sessions.find((x) => x.id === protoId); if (!a) return go("history");
+  const p = protoData(a);
+  $("app").innerHTML = `
+  <div class="noprint" style="display:flex;gap:8px;margin-bottom:12px">
+    <button class="b" onclick="go('history')">← Все протоколы</button>
+    <button class="b p" onclick="downloadDocx('${a.id}')">Скачать в Word</button>
+    <button class="b" onclick="window.print()">Печать</button>
+    ${a.finished ? `<button class="b" onclick="reopen('${a.id}')">Вернуться к зачёту</button>` : ""}
+  </div>
+  <div class="card proto">
+    <p style="text-align:center;font-weight:600">${esc(p.college)}</p>
+    <h1>${p.title}</h1>
+    <p style="text-align:center">по дисциплине «${esc(p.discipline)}»</p>
+    <p>Группа: <b>${esc(p.group)}</b> &nbsp; Набор билетов: ${esc(p.set)}</p>
+    <p>Дата проведения: ${p.date}</p>
+    <p>Преподаватель: ${esc(p.teacher)}</p>
+    ${p.commission ? `<p>Члены комиссии: ${esc(p.commission)}</p>` : ""}
+    <table class="tbl" style="margin:12px 0"><tr><th>№</th><th>Фамилия, имя</th><th>№ билета</th><th>Время</th><th>Оценка</th><th>Примечание</th></tr>
+    ${p.rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.name)}</td><td>${esc(r.ticket)}</td><td>${r.time}</td><td><b>${esc(r.grade)}</b></td><td>${esc(r.comment)}</td></tr>`).join("")}</table>
+    ${p.summary.map((s) => `<p>${esc(s)}</p>`).join("")}
+    <p style="margin-top:28px">Преподаватель: ____________________ / ${esc(p.teacher)} /</p>
+    ${p.commission ? `<p>Члены комиссии: ____________________</p>` : ""}
+  </div>`;
+}
+async function downloadDocx(id) {
+  const a = S.sessions.find((x) => x.id === id); const p = protoData(a);
+  const r = await fetch("/api/protocol", { method: "POST", body: JSON.stringify(p) });
+  if (!r.ok) { alert("Не удалось сформировать протокол"); return; }
+  const blob = await r.blob(); const url = URL.createObjectURL(blob);
+  const ln = document.createElement("a"); ln.href = url; ln.download = p.fileName; ln.click(); URL.revokeObjectURL(url);
+  toast("Протокол сохранён и в «Документы → Протоколы зачётов»");
+}
+function reopen(id) { const a = S.sessions.find((x) => x.id === id); a.finished = false; S.activeId = id; selStudent = null; save(); go("exam"); }
+
+function rHistory() {
+  const list = S.sessions.slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  $("app").innerHTML = `
+  <h2>Протоколы</h2>
+  <div class="card">
+  ${list.length ? `<table class="tbl"><tr><th>Дата</th><th>Вид</th><th>Группа</th><th>Билеты</th><th>Статус</th><th></th></tr>
+  ${list.map((a) => `<tr><td>${fmtDate(a.date)}</td><td>${TYPES[a.type]}</td><td>${esc(a.groupName)}</td><td>${esc(a.setName)}</td>
+    <td>${a.id === S.activeId ? `<span class="pill wait">идёт</span>` : `<span class="pill ok">завершён</span>`}</td>
+    <td style="text-align:right">${a.id === S.activeId ? `<button class="b sm" onclick="go('exam')">Открыть</button>` : `<button class="b sm" onclick="protoId='${a.id}';go('proto')">Протокол</button>`}
+    <button class="b sm danger" onclick="delSession('${a.id}')">✕</button></td></tr>`).join("")}</table>` : `<p class="muted">Протоколов пока нет.</p>`}
+  </div>`;
+}
+function delSession(id) { if (!confirm("Удалить протокол безвозвратно?")) return; S.sessions = S.sessions.filter((x) => x.id !== id); if (S.activeId === id) S.activeId = null; save(); render(); }
+
+// ================= НАСТРОЙКИ =================
+function rSettings() {
+  const st = S.settings;
+  $("app").innerHTML = `
+  <h2>Настройки</h2>
+  <div class="card" style="max-width:760px">
+    <label>Учебное заведение (шапка протокола)</label><input type="text" id="scol" value="${esc(st.college)}">
+    <label>Дисциплина по умолчанию</label><input type="text" id="sdisc" value="${esc(st.discipline)}">
+    <label>Преподаватель по умолчанию</label><input type="text" id="steach" value="${esc(st.teacher)}">
+    <label>Время на подготовку по умолчанию, мин</label><input type="number" id="smin" value="${st.minutes || 20}" style="max-width:200px">
+    <div style="margin-top:16px"><button class="b p" onclick="saveSettings()">Сохранить</button></div>
+  </div>
+  <div class="card" style="max-width:760px">
+    <h3>Резервная копия</h3>
+    <p class="muted">Все данные хранятся на этом компьютере. Программа сама делает копию раз в день. Чтобы перенести данные на другой компьютер — скачайте копию и восстановите её там.</p>
+    <a class="b" href="/api/backup" style="text-decoration:none;display:inline-block">Скачать резервную копию</a>
+    <button class="b" onclick="restore()">Восстановить из копии…</button>
+  </div>`;
+}
+function saveSettings() { Object.assign(S.settings, { college: $("scol").value.trim(), discipline: $("sdisc").value.trim(), teacher: $("steach").value.trim(), minutes: +$("smin").value || 20 }); save(); toast("Сохранено"); }
+function restore() {
+  const fp = $("filepick"); fp.value = ""; fp.accept = ".json";
+  fp.onchange = async () => {
+    const f = fp.files[0]; if (!f) return;
+    try { const d = JSON.parse(await f.text()); if (!d || !d.groups || !d.sets) throw 0; if (!confirm("Заменить все текущие данные данными из копии?")) return; S = d; save(); render(); toast("Данные восстановлены"); }
+    catch (e) { alert("Это не файл резервной копии ФотоЗачёта."); }
+  };
+  fp.click();
+}
+async function quitApp() { if (!confirm("Закрыть программу?")) return; try { await fetch("/api/quit"); } catch (e) {} document.body.innerHTML = `<div style="padding:60px;text-align:center;font-size:20px">Программа закрыта. Эту вкладку можно закрыть.</div>`; }
+
+load();
+</script>
+</body>
+</html>
