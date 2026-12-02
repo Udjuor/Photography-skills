@@ -180,7 +180,7 @@ async function program() {
   const hasK = SEMS.some((s) => s.hours.krp);
   const form = formFull;
   const rows = SEMS.map((s) => { const h = hours(s); Object.keys(tot).forEach((k) => (tot[k] += h[k])); return hasK ? [s.course, s.n, h.total, h.th, h.pr, h.ind || "—", h.krp || "—", h.att || "—", form(s)] : [s.course, s.n, h.total, h.th, h.pr, h.ind || "—", h.att || "—", form(s)]; });
-  rows.push(hasK ? ["Итого", "", tot.total, tot.th, tot.pr, tot.ind, tot.krp, tot.att, ""] : ["Итого", "", tot.total, tot.th, tot.pr, tot.ind, tot.att, ""]);
+  rows.push(hasK ? ["Итого", "", tot.total, tot.th, tot.pr, tot.ind || "—", tot.krp || "—", tot.att || "—", ""] : ["Итого", "", tot.total, tot.th, tot.pr, tot.ind || "—", tot.att || "—", ""]);
   if (hasK) ch.push(table([800, 1000, 800, 950, 1250, 1100, 1000, 1000, 1455], ["Курс", "Семестр", "Всего, ч", "Теория, ч", "Практика (вкл. семинары), ч", "Индивид. занятия, ч", "Курс. работа, ч", "Аттест., ч", "Форма контроля"], rows, { size: 20, centerCols: [0,1,2,3,4,5,6,7] }));
   else ch.push(table([700, 1000, 1000, 1100, 1500, 1400, 1300, 1355], ["Курс", "Семестр", "Всего, ч", "Теория, ч", "Практика (вкл. семинары), ч", "Индивид. занятия, ч", "Аттестация, ч", "Форма контроля"], rows, { size: 20, centerCols: [0,1,2,3,4,5,6] }));
   ch.push(P(`Всего ${tot.total} ч, в том числе ${tot.ind ? `индивидуальные занятия — ${tot.ind} ч, ` : ""}${tot.krp ? `курсовая работа — ${tot.krp} ч, ` : ""}${tot.att ? `промежуточная аттестация — ${tot.att} ч` : "промежуточная аттестация проводится в часы последнего занятия семестра"}. Групповые занятия проводятся по 2 академических часа; при нечётном числе часов последнее занятие семестра — 1 ч.`, { italics: true, before: 120 }));
