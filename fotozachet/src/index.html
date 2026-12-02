@@ -515,7 +515,8 @@ function rProto() {
   $("app").innerHTML = `
   <div class="noprint" style="display:flex;gap:8px;margin-bottom:12px">
     <button class="b" onclick="go('history')">← Все протоколы</button>
-    <button class="b p" onclick="downloadDocx('${a.id}')">Скачать в Word</button>
+    <button class="b p" onclick="downloadDocx('${a.id}')">Открыть в Word</button>
+    <button class="b" onclick="fetch('/api/open-folder')">Папка протоколов</button>
     <button class="b" onclick="window.print()">Печать</button>
     ${a.finished ? `<button class="b" onclick="reopen('${a.id}')">Вернуться к зачёту</button>` : ""}
   </div>
@@ -536,11 +537,9 @@ function rProto() {
 }
 async function downloadDocx(id) {
   const a = S.sessions.find((x) => x.id === id); const p = protoData(a);
-  const r = await fetch("/api/protocol", { method: "POST", body: JSON.stringify(p) });
-  if (!r.ok) { alert("Не удалось сформировать протокол"); return; }
-  const blob = await r.blob(); const url = URL.createObjectURL(blob);
-  const ln = document.createElement("a"); ln.href = url; ln.download = p.fileName; ln.click(); URL.revokeObjectURL(url);
-  toast("Протокол сохранён и в «Документы → Протоколы зачётов»");
+  const r = await fetch("/api/protocol?open=1", { method: "POST", body: JSON.stringify(p) });
+  if (!r.ok) { alert(await r.text()); return; }
+  toast("Протокол сохранён в «Документы → Протоколы зачётов» и открывается в Word");
 }
 function reopen(id) { const a = S.sessions.find((x) => x.id === id); a.finished = false; S.activeId = id; selStudent = null; save(); go("exam"); }
 
@@ -572,11 +571,14 @@ function rSettings() {
   </div>
   <div class="card" style="max-width:760px">
     <h3>Резервная копия</h3>
-    <p class="muted">Все данные хранятся на этом компьютере. Программа сама делает копию раз в день. Чтобы перенести данные на другой компьютер — скачайте копию и восстановите её там.</p>
-    <a class="b" href="/api/backup" style="text-decoration:none;display:inline-block">Скачать резервную копию</a>
+    <p class="muted">Все данные хранятся на этом компьютере. Программа сама делает копию раз в день. Чтобы перенести данные на другой компьютер — сохраните копию (она попадёт в «Документы → ФотоЗачёт — резервные копии»), перенесите файл и восстановите его там.</p>
+    <button class="b" onclick="makeBackup()">Сохранить резервную копию</button>
     <button class="b" onclick="restore()">Восстановить из копии…</button>
-  </div>`;
+  </div>
+  <p class="muted" id="ver"></p>`;
+  fetch("/api/version").then((r) => r.text()).then((v) => { const el = $("ver"); if (el) el.textContent = "ФотоЗачёт, версия " + v; });
 }
+async function makeBackup() { const r = await fetch("/api/backup"); if (r.ok) toast("Копия сохранена в «Документы → ФотоЗачёт — резервные копии»"); else alert(await r.text()); }
 function saveSettings() { Object.assign(S.settings, { college: $("scol").value.trim(), discipline: $("sdisc").value.trim(), teacher: $("steach").value.trim(), minutes: +$("smin").value || 20 }); save(); toast("Сохранено"); }
 function restore() {
   const fp = $("filepick"); fp.value = ""; fp.accept = ".json";

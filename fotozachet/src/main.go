@@ -31,6 +31,8 @@ var (
 	mu       sync.Mutex
 )
 
+var version = "dev"
+
 func main() {
 	base, err := os.UserConfigDir()
 	if err != nil {
@@ -41,28 +43,56 @@ func main() {
 	dataFile = filepath.Join(dataDir, "data.json")
 
 	addr := "127.0.0.1:" + port
+	url := "http://" + addr + "/"
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		// программа уже запущена — просто открываем окно
-		openBrowser("http://" + addr + "/")
+		alreadyRunning(url)
 		return
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		w.Write(indexHTML)
 	})
 	mux.HandleFunc("/api/state", handleState)
 	mux.HandleFunc("/api/import", handleImport)
 	mux.HandleFunc("/api/protocol", handleProtocol)
 	mux.HandleFunc("/api/backup", handleBackup)
+	mux.HandleFunc("/api/open-folder", func(w http.ResponseWriter, r *http.Request) {
+		dir := protocolsDir()
+		if r.URL.Query().Get("what") == "backup" {
+			dir = backupsDir()
+		}
+		os.MkdirAll(dir, 0o755)
+		openPath(dir)
+		w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(version)) })
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
 	})
-	go func() { time.Sleep(400 * time.Millisecond); openBrowser("http://" + addr + "/") }()
-	http.Serve(ln, mux)
+	go http.Serve(ln, mux)
+	runUI(url)
+	os.Exit(0)
+}
+
+func protocolsDir() string { return filepath.Join(documentsDir(), "Протоколы зачётов") }
+func backupsDir() string {
+	return filepath.Join(documentsDir(), "ФотоЗачёт — резервные копии")
+}
+
+func openPath(p string) {
+	switch runtime.GOOS {
+	case "windows":
+		exec.Command("explorer", p).Start()
+	case "darwin":
+		exec.Command("open", p).Start()
+	default:
+		exec.Command("xdg-open", p).Start()
+	}
 }
 
 func openBrowser(url string) {
@@ -114,9 +144,15 @@ func handleBackup(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	b, _ := os.ReadFile(dataFile)
 	mu.Unlock()
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Content-Disposition", `attachment; filename="fotozachet_backup.json"`)
-	w.Write(b)
+	dir := backupsDir()
+	os.MkdirAll(dir, 0o755)
+	f := filepath.Join(dir, "fotozachet_backup_"+time.Now().Format("2006-01-02_15-04")+".json")
+	if err := os.WriteFile(f, b, 0o644); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	openPath(dir)
+	w.Write([]byte(f))
 }
 
 // ---------- импорт билетов ----------
@@ -370,15 +406,28 @@ func handleProtocol(w http.ResponseWriter, r *http.Request) {
 	add("word/document.xml", doc)
 	zw.Close()
 
-	// копия протокола в папку «Протоколы» в «Документах»
-	if home, err := os.UserHomeDir(); err == nil {
-		dir := filepath.Join(home, "Documents", "Протоколы зачётов")
-		if os.MkdirAll(dir, 0o755) == nil {
-			os.WriteFile(filepath.Join(dir, safeName(p.FileName)), buf.Bytes(), 0o644)
-		}
+	dir := protocolsDir()
+	os.MkdirAll(dir, 0o755)
+	out := filepath.Join(dir, safeName(p.FileName))
+	if err := os.WriteFile(out, buf.Bytes(), 0o644); err != nil {
+		http.Error(w, "Не удалось сохранить протокол: "+err.Error()+". Возможно, он открыт в Word — закройте его и повторите.", 500)
+		return
 	}
-	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-	w.Write(buf.Bytes())
+	if r.URL.Query().Get("open") == "1" {
+		openFile(out)
+	}
+	w.Write([]byte(out))
+}
+
+func openFile(p string) {
+	switch runtime.GOOS {
+	case "windows":
+		exec.Command("rundll32", "url.dll,FileProtocolHandler", p).Start()
+	case "darwin":
+		exec.Command("open", p).Start()
+	default:
+		exec.Command("xdg-open", p).Start()
+	}
 }
 
 func safeName(s string) string {

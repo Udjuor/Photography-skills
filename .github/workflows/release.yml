@@ -1,6 +1,8 @@
 name: Release
 
-# Релиз создаётся автоматически при отправке метки версии, например: v1.0.0
+# Релиз собирается на Windows и публикуется автоматически:
+#  - при отправке метки версии (например, v1.1.0),
+#  - или вручную: Actions → Release → Run workflow → указать версию.
 on:
   push:
     tags:
@@ -8,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Метка версии (например, v1.0.0)"
+        description: "Версия (например, v1.1.0)"
         required: true
 
 permissions:
@@ -16,39 +18,65 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.24"
 
       - name: Версия
         id: ver
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
+
+      - name: Зависимости и ресурсы (иконка, версия)
+        working-directory: fotozachet/src
+        run: |
+          go get github.com/jchv/go-webview2@v0.0.0-20260205173254-56598839c808
+          go mod tidy
+          go install github.com/tc-hib/go-winres@latest
+          go-winres make --in ../assets/winres.json --arch amd64 \
+            --product-version "$APP_VERSION.0" --file-version "$APP_VERSION.0"
 
       - name: Сборка FotoZachet.exe
         working-directory: fotozachet/src
-        run: GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H windowsgui" -o ../../FotoZachet.exe .
-
-      - name: Архивы
         run: |
-          mkdir -p pkg/ФотоЗачёт
-          cp FotoZachet.exe "fotozachet/Инструкция.txt" pkg/ФотоЗачёт/
-          (cd pkg && zip -r "../FotoZachet-${{ steps.ver.outputs.ver }}-windows.zip" ФотоЗачёт)
-          (cd uchebnye-dokumenty && zip -r ../Uchebnye-dokumenty.zip .)
+          go vet ./...
+          go build -ldflags "-s -w -H windowsgui -X main.version=$APP_VERSION" -o ../../build/FotoZachet.exe .
+
+      - name: Установщик (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" fotozachet\installer\fotozachet.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Портативная версия и учебные документы
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "pkg\ФотоЗачёт" | Out-Null
+          Copy-Item build\FotoZachet.exe, "fotozachet\Инструкция.txt" "pkg\ФотоЗачёт\"
+          7z a -tzip "dist\FotoZachet-${env:APP_VERSION}-portable.zip" ".\pkg\ФотоЗачёт" -mcu=on
+          7z a -tzip "dist\Uchebnye-dokumenty.zip" ".\uchebnye-dokumenty\*" -mcu=on
+          Get-ChildItem dist
 
       - name: Публикация релиза
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: ФотоЗачёт ${{ steps.ver.outputs.ver }} + учебный комплект
+          name: ФотоЗачёт ${{ steps.ver.outputs.ver }}
           body_path: .github/release-notes.md
+          make_latest: true
           files: |
-            FotoZachet-${{ steps.ver.outputs.ver }}-windows.zip
-            FotoZachet.exe
-            Uchebnye-dokumenty.zip
+            dist/FotoZachet-Setup-${{ steps.ver.outputs.ver }}.exe
+            dist/FotoZachet-${{ steps.ver.outputs.ver }}-portable.zip
+            dist/Uchebnye-dokumenty.zip

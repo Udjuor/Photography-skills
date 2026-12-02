@@ -1,4 +1,8 @@
 generator/out/
 generator/node_modules/
+build/
+dist/
+pkg/
 fotozachet/src/*.exe
+fotozachet/src/*.syso
 *.tmp
