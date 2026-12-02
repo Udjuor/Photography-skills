@@ -11,6 +11,8 @@ import (
 
 func alreadyRunning(url string) { openBrowser(url) }
 
+func activateExisting() bool { return false }
+
 func documentsDir() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, "Documents")

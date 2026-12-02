@@ -18,7 +18,23 @@ var (
 	procMsgBox  = user32.NewProc("MessageBoxW")
 	procKnown   = shell32.NewProc("SHGetKnownFolderPath")
 	procMemFree = ole32.NewProc("CoTaskMemFree")
+	procFindWin = user32.NewProc("FindWindowW")
+	procShowWin = user32.NewProc("ShowWindow")
+	procSetFg   = user32.NewProc("SetForegroundWindow")
 )
+
+// activateExisting находит открытое окно ФотоЗачёта, разворачивает его и выводит на передний план.
+func activateExisting() bool {
+	cls, _ := syscall.UTF16PtrFromString("webview")
+	title, _ := syscall.UTF16PtrFromString("ФотоЗачёт")
+	h, _, _ := procFindWin.Call(uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(title)))
+	if h == 0 {
+		return false
+	}
+	procShowWin.Call(h, 9) // SW_RESTORE
+	procSetFg.Call(h)
+	return true
+}
 
 func messageBox(title, text string) {
 	t, _ := syscall.UTF16PtrFromString(text)
@@ -27,7 +43,8 @@ func messageBox(title, text string) {
 }
 
 func alreadyRunning(url string) {
-	messageBox("ФотоЗачёт", "Программа уже запущена.\nНайдите её окно на панели задач.")
+	messageBox("ФотоЗачёт", "Не удалось запустить программу: нет свободного сетевого порта на этом компьютере.\n"+
+		"Перезагрузите компьютер и попробуйте снова.")
 }
 
 type guid struct {
@@ -78,12 +95,14 @@ func runUI(url string) {
 		},
 	})
 	if w == nil {
+		logf("WebView2 не создан — открываем в браузере")
 		messageBox("ФотоЗачёт", "Не найден компонент Windows «Microsoft Edge WebView2 Runtime».\n\n"+
 			"Программа откроется в браузере. Чтобы работать в отдельном окне, установите компонент с сайта Microsoft:\n"+
 			"https://go.microsoft.com/fwlink/p/?LinkId=2124703")
 		openBrowser(url)
 		select {}
 	}
+	logf("окно создано")
 	defer w.Destroy()
 	w.SetSize(1024, 680, webview2.HintMin)
 	w.SetSize(1360, 860, webview2.HintNone)

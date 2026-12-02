@@ -44,10 +44,36 @@ func main() {
 
 	addr := "127.0.0.1:" + port
 	url := "http://" + addr + "/"
+	logf("запуск, версия %s", version)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		alreadyRunning(url)
-		return
+		// Уже открыто окно ФотоЗачёта — показываем его и выходим.
+		if activateExisting() {
+			logf("найдено открытое окно — показываем его")
+			return
+		}
+		// Порт занят старой (браузерной) или зависшей копией — просим её закрыться.
+		logf("порт %s занят, закрываем прежнюю копию", port)
+		cl := &http.Client{Timeout: 2 * time.Second}
+		if resp, e := cl.Get(url + "api/quit"); e == nil {
+			resp.Body.Close()
+		}
+		for i := 0; i < 25 && err != nil; i++ {
+			time.Sleep(200 * time.Millisecond)
+			ln, err = net.Listen("tcp", addr)
+		}
+		if err != nil {
+			// Порт занят чем-то другим — берём любой свободный.
+			ln, err = net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				logf("не удалось открыть порт: %v", err)
+				alreadyRunning(url)
+				return
+			}
+			addr = ln.Addr().String()
+			url = "http://" + addr + "/"
+			logf("используем порт %s", addr)
+		}
 	}
 
 	mux := http.NewServeMux()
@@ -76,7 +102,18 @@ func main() {
 	})
 	go http.Serve(ln, mux)
 	runUI(url)
+	logf("окно закрыто, выход")
 	os.Exit(0)
+}
+
+// logf пишет журнал запуска в %APPDATA%\\FotoZachet\\log.txt — для поиска неполадок.
+func logf(format string, a ...any) {
+	f, err := os.OpenFile(filepath.Join(dataDir, "log.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s  %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, a...))
 }
 
 func protocolsDir() string { return filepath.Join(documentsDir(), "Протоколы зачётов") }
