@@ -103,7 +103,8 @@ function hours(s) {
   lessonsFull(s).forEach(([t, , , , , h]) => {
     if (t === "Т") th += h; else if (t === "П" || t === "С") pr += h; else if (t === "К") { const a = Math.ceil(h / 2); th += a; pr += h - a; } else att += h;
   });
-  return { th, pr, att, ind: s.hours.ind, total: th + pr + att + s.hours.ind };
+  const krp = s.hours.krp || 0;
+  return { th, pr, att, ind: s.hours.ind, krp, total: th + pr + att + s.hours.ind + krp };
 }
 const litRef = (n) => { const [m, a] = C.litBySem[n]; return `Осн.: ${m.join(", ")}; доп.: ${a.join(", ")}`; };
 
@@ -148,11 +149,14 @@ async function program() {
 
   ch.push(pb(), H1("2. Структура и содержание дисциплины"));
   ch.push(H2("2.1. Объём дисциплины по семестрам"));
-  let tot = { th: 0, pr: 0, ind: 0, att: 0, total: 0 };
-  const rows = SEMS.map((s) => { const h = hours(s); Object.keys(tot).forEach((k) => (tot[k] += h[k])); return [s.course, s.n, h.total, h.th, h.pr, h.ind, h.att, s.n === FINAL ? "Итоговый зачёт" : "Зачёт"]; });
-  rows.push(["Итого", "", tot.total, tot.th, tot.pr, tot.ind, tot.att, ""]);
-  ch.push(table([700, 1000, 1000, 1100, 1500, 1400, 1300, 1355], ["Курс", "Семестр", "Всего, ч", "Теория, ч", "Практика (вкл. семинары), ч", "Индивид. занятия, ч", "Аттестация, ч", "Форма контроля"], rows, { size: 20, centerCols: [0,1,2,3,4,5,6] }));
-  ch.push(P(`Всего ${tot.total} ч, в том числе индивидуальные занятия — ${tot.ind} ч, промежуточная аттестация — ${tot.att} ч. Групповые занятия проводятся по 2 академических часа; при нечётном числе часов последнее занятие семестра — 1 ч.`, { italics: true, before: 120 }));
+  let tot = { th: 0, pr: 0, ind: 0, krp: 0, att: 0, total: 0 };
+  const hasK = SEMS.some((s) => s.hours.krp);
+  const form = (s) => (s.n === FINAL ? "Итоговый зачёт" : "Зачёт") + (s.hours.krp ? "; защита курсового проекта" : "");
+  const rows = SEMS.map((s) => { const h = hours(s); Object.keys(tot).forEach((k) => (tot[k] += h[k])); return hasK ? [s.course, s.n, h.total, h.th, h.pr, h.ind, h.krp || "—", h.att, form(s)] : [s.course, s.n, h.total, h.th, h.pr, h.ind, h.att, form(s)]; });
+  rows.push(hasK ? ["Итого", "", tot.total, tot.th, tot.pr, tot.ind, tot.krp, tot.att, ""] : ["Итого", "", tot.total, tot.th, tot.pr, tot.ind, tot.att, ""]);
+  if (hasK) ch.push(table([800, 1000, 800, 950, 1250, 1100, 1000, 1000, 1455], ["Курс", "Семестр", "Всего, ч", "Теория, ч", "Практика (вкл. семинары), ч", "Индивид. занятия, ч", "Курс. проект, ч", "Аттест., ч", "Форма контроля"], rows, { size: 20, centerCols: [0,1,2,3,4,5,6,7] }));
+  else ch.push(table([700, 1000, 1000, 1100, 1500, 1400, 1300, 1355], ["Курс", "Семестр", "Всего, ч", "Теория, ч", "Практика (вкл. семинары), ч", "Индивид. занятия, ч", "Аттестация, ч", "Форма контроля"], rows, { size: 20, centerCols: [0,1,2,3,4,5,6] }));
+  ch.push(P(`Всего ${tot.total} ч, в том числе индивидуальные занятия — ${tot.ind} ч,${tot.krp ? ` курсовой проект — ${tot.krp} ч,` : ""} промежуточная аттестация — ${tot.att} ч. Групповые занятия проводятся по 2 академических часа; при нечётном числе часов последнее занятие семестра — 1 ч.`, { italics: true, before: 120 }));
   if (C.hoursNote) ch.push(P(C.hoursNote, { italics: true }));
 
   ch.push(H2("2.2. Тематический план и содержание"));
@@ -161,6 +165,7 @@ async function program() {
     const r = [{ span: true, text: `${s.course} курс, ${s.n} семестр — ${s.focus} (${h.total} ч)` }];
     lessonsFull(s).forEach((l, i) => r.push([i + 1, l[1], l[2], TYPE[l[0]], l[5]]));
     r.push(["—", "Индивидуальные занятия", s.indivText.replace(/^Индивидуальные занятия: /, ""), "Индивидуальное", h.ind]);
+    if (h.krp) r.push(["—", "Курсовой проект", s.krpText, "Курсовое проектирование", h.krp]);
     ch.push(table([600, 2600, 3800, 1700, 655], ["№", "Тема", "Содержание", "Вид занятия", "Часы"], r, { size: 18, centerCols: [0, 4] }));
     ch.push(P("", { after: 120 }));
   }
@@ -206,11 +211,12 @@ async function ktp(s) {
     center(`по дисциплине «${C.discipline}»`, { bold: true }),
     center(`${s.course} курс, ${s.n} семестр, 20___ / 20___ учебный год`),
     center(`Специальность ${C.specialty}`),
-    center(`Всего: ${h.total} ч (теория — ${h.th} ч, практика — ${h.pr} ч, индивидуальные занятия — ${h.ind} ч, промежуточная аттестация — ${h.att} ч). Форма контроля — ${s.n === FINAL ? "итоговый зачёт" : "зачёт"}.`, { after: 240 }),
+    center(`Всего: ${h.total} ч (теория — ${h.th} ч, практика — ${h.pr} ч, индивидуальные занятия — ${h.ind} ч,${h.krp ? ` курсовой проект — ${h.krp} ч,` : ""} промежуточная аттестация — ${h.att} ч). Форма контроля — ${s.n === FINAL ? "итоговый зачёт" : "зачёт"}${h.krp ? "; защита курсового проекта" : ""}.`, { after: 240 }),
   ];
   const eq = C.ktpEquip;
   const rows = lessonsFull(s).map((l, i) => [i + 1, "", l[1], l[5], TYPE[l[0]], eq[l[0]], l[4], l[0] === "З" ? "—" : litRef(s.n)]);
   rows.push(["—", "", s.indivText, h.ind, "Индивидуальное", "По теме консультации", "По индивидуальному плану", litRef(s.n)]);
+  if (h.krp) rows.push(["—", "", s.krpText, h.krp, "Курсовое проектирование", "По теме курсового проекта", "По дорожной карте курсовой работы", litRef(s.n)]);
   ch.push(table([600, 1100, 3800, 700, 1800, 2200, 2800, 1568], ["№", "Дата", "Тема занятия", "Часы", "Вид занятия", "Оснащение", "Самостоятельная работа", "Литература"], rows, { size: 18, centerCols: [0, 3] }));
   ch.push(P("Номера литературы — по документу «Список литературы».", { italics: true, before: 160, size: 20 }));
   ch.push(P("Преподаватель: ____________________", { before: 240 }));
