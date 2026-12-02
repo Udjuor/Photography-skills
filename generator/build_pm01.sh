@@ -6,6 +6,7 @@ OUT=${1:-../uchebnye-dokumenty/ПМ.01_набор_2028}
 rm -rf "$OUT" && mkdir -p "$OUT"
 node pm01.js "$OUT"
 node gen.js photo     "$OUT/МДК.01.01.01_Мастерство_фотосъемки"
+node gen.js graphics  "$OUT/МДК.01.01.02_Основы_работы_с_графическим_редактором"
 node gen.js operator  "$OUT/МДК.01.02.01_Операторское_мастерство"
 node gen.js directing "$OUT/МДК.01.02.02_Режиссура_видеофильма_(монтаж)"
 node gen.js script    "$OUT/МДК.01.02.05_Сценарное_мастерство"
