@@ -1,4 +1,6 @@
-# ФотоЗачёт
+# Turgutu:
+
+«Turgutu:» (Тургутуу, якут. «испытание») — прежнее название ФотоЗачёт.
 
 Программа для Windows 10/11 для проведения зачётов и экзаменов по билетам. Устанавливается установщиком и работает в своём окне без интернета.
 
@@ -9,7 +11,7 @@
 - Таймер подготовки у каждого студента свой: пауза, +5 мин, сигнал по окончании.
 - Оценки: «Зачтено / Не зачтено» или 5/4/3/2, «Не явился», примечания.
 - Протокол сохраняется в `Документы\Протоколы зачётов` и сразу открывается в Word. Итоги: успеваемость, средний балл, качество знаний.
-- Данные хранятся в `%APPDATA%\FotoZachet`, резервная копия делается раз в день.
+- Данные хранятся в `%APPDATA%\Turgutu`, резервная копия делается раз в день.
 
 Скачать: [Releases](https://github.com/Udjuor/Photography-skills/releases/latest). Инструкция для преподавателя: [`Инструкция.txt`](Инструкция.txt).
 
@@ -40,6 +42,6 @@ cd src
 go get github.com/jchv/go-webview2@v0.0.0-20260205173254-56598839c808 && go mod tidy
 go install github.com/tc-hib/go-winres@latest
 go-winres make --in ../assets/winres.json --arch amd64
-go build -ldflags "-s -w -H windowsgui -X main.version=1.2.0" -o ../../build/FotoZachet.exe .
+go build -ldflags "-s -w -H windowsgui -X main.version=1.2.0" -o ../../build/Turgutu.exe .
 cd ../.. && set APP_VERSION=1.2.0 && "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" fotozachet\installer\fotozachet.iss
 ```

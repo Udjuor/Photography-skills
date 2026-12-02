@@ -47,11 +47,11 @@ jobs:
           go-winres make --in ../assets/winres.json --arch amd64 \
             --product-version "$APP_VERSION.0" --file-version "$APP_VERSION.0"
 
-      - name: Сборка FotoZachet.exe
+      - name: Сборка Turgutu.exe
         working-directory: fotozachet/src
         run: |
           go vet ./...
-          go build -ldflags "-s -w -H windowsgui -X main.version=$APP_VERSION" -o ../../build/FotoZachet.exe .
+          go build -ldflags "-s -w -H windowsgui -X main.version=$APP_VERSION" -o ../../build/Turgutu.exe .
 
       - name: Установщик (Inno Setup)
         shell: pwsh
@@ -63,9 +63,9 @@ jobs:
       - name: Портативная версия и учебные документы
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "pkg\ФотоЗачёт" | Out-Null
-          Copy-Item build\FotoZachet.exe, "fotozachet\Инструкция.txt" "pkg\ФотоЗачёт\"
-          7z a -tzip "dist\FotoZachet-${env:APP_VERSION}-portable.zip" ".\pkg\ФотоЗачёт" -mcu=on
+          New-Item -ItemType Directory -Force -Path "pkg\Turgutu" | Out-Null
+          Copy-Item build\Turgutu.exe, "fotozachet\Инструкция.txt" "pkg\Turgutu\"
+          7z a -tzip "dist\Turgutu-${env:APP_VERSION}-portable.zip" ".\pkg\Turgutu" -mcu=on
           7z a -tzip "dist\Uchebnye-dokumenty.zip" ".\uchebnye-dokumenty\*" -mcu=on
           Get-ChildItem dist
 
@@ -73,10 +73,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: ФотоЗачёт ${{ steps.ver.outputs.ver }}
+          name: Turgutu: ${{ steps.ver.outputs.ver }}
           body_path: .github/release-notes.md
           make_latest: true
           files: |
-            dist/FotoZachet-Setup-${{ steps.ver.outputs.ver }}.exe
-            dist/FotoZachet-${{ steps.ver.outputs.ver }}-portable.zip
+            dist/Turgutu-Setup-${{ steps.ver.outputs.ver }}.exe
+            dist/Turgutu-${{ steps.ver.outputs.ver }}-portable.zip
             dist/Uchebnye-dokumenty.zip

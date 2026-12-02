@@ -43,7 +43,8 @@ func main() {
 	if err != nil {
 		base = "."
 	}
-	dataDir = filepath.Join(base, "FotoZachet")
+	dataDir = filepath.Join(base, "Turgutu")
+	migrateOldData(filepath.Join(base, "FotoZachet"))
 	os.MkdirAll(dataDir, 0o755)
 	dataFile = filepath.Join(dataDir, "data.json")
 
@@ -52,7 +53,7 @@ func main() {
 	logf("запуск, версия %s", version)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		// Уже открыто окно ФотоЗачёта — показываем его и выходим.
+		// Уже открыто окно «Turgutu:» — показываем его и выходим.
 		if activateExisting() {
 			logf("найдено открытое окно — показываем его")
 			return
@@ -115,7 +116,7 @@ func main() {
 	os.Exit(0)
 }
 
-// logf пишет журнал запуска в %APPDATA%\\FotoZachet\\log.txt — для поиска неполадок.
+// logf пишет журнал запуска в %APPDATA%\\Turgutu\\log.txt — для поиска неполадок.
 func logf(format string, a ...any) {
 	f, err := os.OpenFile(filepath.Join(dataDir, "log.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -127,7 +128,28 @@ func logf(format string, a ...any) {
 
 func protocolsDir() string { return filepath.Join(documentsDir(), "Протоколы зачётов") }
 func backupsDir() string {
-	return filepath.Join(documentsDir(), "ФотоЗачёт — резервные копии")
+	return filepath.Join(documentsDir(), "Turgutu — резервные копии")
+}
+
+// migrateOldData переносит данные прежней версии (ФотоЗачёт, папка FotoZachet) при первом запуске «Turgutu:».
+func migrateOldData(old string) {
+	if _, err := os.Stat(filepath.Join(dataDir, "data.json")); err == nil {
+		return
+	}
+	entries, err := os.ReadDir(old)
+	if err != nil {
+		return
+	}
+	os.MkdirAll(dataDir, 0o755)
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		if b, err := os.ReadFile(filepath.Join(old, e.Name())); err == nil {
+			os.WriteFile(filepath.Join(dataDir, e.Name()), b, 0o644)
+		}
+	}
+	logf("данные перенесены из %s", old)
 }
 
 func openPath(p string) {

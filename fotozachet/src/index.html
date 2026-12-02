@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>ФотоЗачёт</title>
+<title>Turgutu:</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{
@@ -93,7 +93,7 @@ button.gabs{background:#8a847b;color:#fff;border:0}
 </head>
 <body>
 <header>
-  <div class="logo">Фото<span>Зачёт</span> <span id="pmtag" style="color:#cfc9bf;font-size:13px;font-weight:400;letter-spacing:0"></span></div>
+  <div class="logo">Turgutu<span>:</span> <span id="pmtag" style="color:#cfc9bf;font-size:13px;font-weight:400;letter-spacing:0"></span></div>
   <nav id="nav"></nav>
   <div class="sp"></div>
   <button class="b sm" onclick="quitApp()" style="background:#3a3631;color:#fff;border-color:#3a3631">Выход</button>
@@ -661,21 +661,21 @@ function rSettings() {
   </div>
   <div class="card" style="max-width:760px">
     <h3>Резервная копия</h3>
-    <p class="muted">Все данные хранятся на этом компьютере. Программа сама делает копию раз в день. Чтобы перенести данные на другой компьютер — сохраните копию (она попадёт в «Документы → ФотоЗачёт — резервные копии»), перенесите файл и восстановите его там.</p>
+    <p class="muted">Все данные хранятся на этом компьютере. Программа сама делает копию раз в день. Чтобы перенести данные на другой компьютер — сохраните копию (она попадёт в «Документы → Turgutu — резервные копии»), перенесите файл и восстановите его там.</p>
     <button class="b" onclick="makeBackup()">Сохранить резервную копию</button>
     <button class="b" onclick="restore()">Восстановить из копии…</button>
   </div>
   <p class="muted" id="ver"></p>`;
-  fetch("/api/version").then((r) => r.text()).then((v) => { const el = $("ver"); if (el) el.textContent = "ФотоЗачёт, версия " + v; });
+  fetch("/api/version").then((r) => r.text()).then((v) => { const el = $("ver"); if (el) el.textContent = "«Turgutu:» — зачёты и экзамены по билетам, версия " + v; });
 }
-async function makeBackup() { const r = await fetch("/api/backup"); if (r.ok) toast("Копия сохранена в «Документы → ФотоЗачёт — резервные копии»"); else alert(await r.text()); }
+async function makeBackup() { const r = await fetch("/api/backup"); if (r.ok) toast("Копия сохранена в «Документы → Turgutu — резервные копии»"); else alert(await r.text()); }
 function saveSettings() { Object.assign(S.settings, { college: $("scol").value.trim(), discipline: $("sdisc").value.trim(), teacher: $("steach").value.trim(), minutes: +$("smin").value || 20 }); save(); toast("Сохранено"); }
 function restore() {
   const fp = $("filepick"); fp.value = ""; fp.accept = ".json";
   fp.onchange = async () => {
     const f = fp.files[0]; if (!f) return;
     try { const d = JSON.parse(await f.text()); if (!d || !d.groups || !d.sets) throw 0; if (!confirm("Заменить все текущие данные данными из копии?")) return; S = d; save(); render(); toast("Данные восстановлены"); }
-    catch (e) { alert("Это не файл резервной копии ФотоЗачёта."); }
+    catch (e) { alert("Это не файл резервной копии программы «Turgutu:» (подходят и копии ФотоЗачёта)."); }
   };
   fp.click();
 }

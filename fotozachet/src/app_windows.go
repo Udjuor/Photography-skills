@@ -23,10 +23,10 @@ var (
 	procSetFg   = user32.NewProc("SetForegroundWindow")
 )
 
-// activateExisting находит открытое окно ФотоЗачёта, разворачивает его и выводит на передний план.
+// activateExisting находит открытое окно «Turgutu:», разворачивает его и выводит на передний план.
 func activateExisting() bool {
 	cls, _ := syscall.UTF16PtrFromString("webview")
-	title, _ := syscall.UTF16PtrFromString("ФотоЗачёт")
+	title, _ := syscall.UTF16PtrFromString("Turgutu:")
 	h, _, _ := procFindWin.Call(uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(title)))
 	if h == 0 {
 		return false
@@ -43,7 +43,7 @@ func messageBox(title, text string) {
 }
 
 func alreadyRunning(url string) {
-	messageBox("ФотоЗачёт", "Не удалось запустить программу: нет свободного сетевого порта на этом компьютере.\n"+
+	messageBox("Turgutu:", "Не удалось запустить программу: нет свободного сетевого порта на этом компьютере.\n"+
 		"Перезагрузите компьютер и попробуйте снова.")
 }
 
@@ -85,9 +85,9 @@ func runUI(url string) {
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		Debug:     false,
 		AutoFocus: true,
-		DataPath:  filepath.Join(local, "FotoZachet", "WebView2"),
+		DataPath:  filepath.Join(local, "Turgutu", "WebView2"),
 		WindowOptions: webview2.WindowOptions{
-			Title:  "ФотоЗачёт",
+			Title:  "Turgutu:",
 			Width:  1360,
 			Height: 860,
 			IconId: 1,
@@ -96,7 +96,7 @@ func runUI(url string) {
 	})
 	if w == nil {
 		logf("WebView2 не создан — открываем в браузере")
-		messageBox("ФотоЗачёт", "Не найден компонент Windows «Microsoft Edge WebView2 Runtime».\n\n"+
+		messageBox("Turgutu:", "Не найден компонент Windows «Microsoft Edge WebView2 Runtime».\n\n"+
 			"Программа откроется в браузере. Чтобы работать в отдельном окне, установите компонент с сайта Microsoft:\n"+
 			"https://go.microsoft.com/fwlink/p/?LinkId=2124703")
 		openBrowser(url)
