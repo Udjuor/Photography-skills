@@ -12,7 +12,10 @@ function loadDisc(d) {
   const sems = require(`./data/${d}/plan`).apply(require(`./data/${d}/sems`));
   return { key: d, C, sems, index: PM.mdk[d][0], name: PM.mdk[d][1] };
 }
-const FULL = ["photo", "graphics", "operator", "directing", "script", "speech", "smm", "adpr"].map(loadDisc);
+const FULL = ["photo", "graphics", "operator", "directing", "script", "speech", "smm", "adpr", "montage"].map(loadDisc);
+// часы сверх учебного плана 2024 (вариативная часть): новые МДК
+const ADDED = { montage: 150 };
+const ADD = Object.values(ADDED).reduce((a, b) => a + b, 0);
 
 // ----- 5 МДК без комплектов: темы по семестрам по учебному плану -----
 // sems: { n: { group: [[тема, ч]...], ind, att, form } }
@@ -153,9 +156,9 @@ async function program() {
   ch.push(P("знать:", { italics: true, keepNext: true, after: 40 })); KNOW.forEach((t) => ch.push(bullet(t)));
   ch.push(H2("1.2. Количество часов, отводимое на освоение профессионального модуля"));
   ch.push(table([6000, 3355], null, [
-    ["Всего часов", "2459"], ["в том числе в форме практической подготовки", "по учебному плану"],
-    ["Обязательная часть / вариативная часть", "1553 / 906"],
-    ["МДК (МДК.01.01–01.03)", "1733 (из них промежуточная аттестация — 36)"],
+    ["Всего часов", String(2459 + ADD)], ["в том числе в форме практической подготовки", "по учебному плану"],
+    ["Обязательная часть / вариативная часть", `1553 / ${906 + ADD}`],
+    ["МДК (МДК.01.01–01.03)", `${1733 + ADD} (из них промежуточная аттестация — ${36 + 6})`],
     ["Учебная практика (УП.01.01–01.03)", "540"], ["Производственная практика (ПП.01.01)", "72"], ["Преддипломная практика (ПДП.01.01)", "108"],
     ["Экзамен по модулю ПМ.01.01(К)", "6 (8 семестр)"],
   ], { size: 20 }));
@@ -170,14 +173,16 @@ async function program() {
   ch.push(H2("3.1. Структура профессионального модуля"));
   const items = allMdk();
   const rows = [];
-  for (const [code, name, sum] of ORDER) {
+  for (const [code, name] of ORDER) {
+    const sum = items.filter((x) => x.index.startsWith(code + ".")).reduce((a, x) => a + x.row[2], 0);
     rows.push({ span: true, text: `${code} ${name} — ${sum} ч` });
     items.filter((x) => x.index.startsWith(code + ".")).forEach((x) => rows.push(x.row));
   }
   rows.push({ span: true, text: "Практики" });
   PRACT.forEach((p) => rows.push([p.index, p.name, p.hours, p.sems, "—", "—", "—", p.form.replace("Дифференцированный зачёт", "ДЗ")]));
   rows.push(["ПМ.01.01(К)", `Экзамен по модулю «${PM.name}»`, 6, "8: 6", "—", "—", 6, "Экзамен — 8"]);
-  rows.push(["", "Всего по ПМ.01", 2459, "", "", "", "", ""]);
+  rows.push(["", "Всего по ПМ.01", 2459 + ADD, "", "", "", "", ""]);
+  if (ADD) rows.push({ span: true, text: `МДК.01.02.06 «Монтаж и цветокоррекция» (${ADD} ч) введён за счёт вариативной части; в учебном плане набора 2024 года его нет — индекс и часы утверждаются учебным планом набора 2028 года.` });
   ch.push(table([1250, 2400, 700, 1700, 700, 650, 700, 1255], ["Индекс", "Наименование", "Всего, ч", "Семестр: часы", "ИЗ, ч", "КР, ч", "ПАтт, ч", "Формы контроля — семестр"], rows, { size: 17, centerCols: [2, 4, 5, 6] }));
   ch.push(P(`Коды компетенций для всех элементов модуля: ${PM.pk.map((x) => x[0]).join(", ")}; ${OK_ALL}. ИЗ — индивидуальные занятия, КР — курсовая работа, ПАтт — часы промежуточной аттестации, ДЗ — дифференцированный зачёт. В семестрах без формы промежуточной аттестации проводится контрольный урок.`, { italics: true, size: 20, before: 80 }));
 
