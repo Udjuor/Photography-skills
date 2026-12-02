@@ -1,6 +1,9 @@
-// [всего, индивидуальные, аттестация, курсовой проект]
-const HOURS = { 1: [57, 4, 1], 2: [69, 6, 1], 3: [32, 5, 1], 4: [66, 5, 1], 5: [46, 6, 1], 6: [38, 6, 1, 6], 7: [32, 6, 1], 8: [36, 6, 2] };
-const KRP = { 6: "Курсовой проект: консультации по теоретической части, подготовка к защите (по дорожной карте курсовой работы)" };
+// Часы по учебному плану (ПланСвод): [всего, индивидуальные, ПАтт, КРП]
+const { finalize } = require("../plan_common");
+const HOURS = { 1: [57, 4, 0], 2: [69, 6, 0], 3: [32, 5, 0], 4: [66, 5, 6], 5: [46, 6, 0], 6: [38, 6, 0, 6], 7: [32, 6, 0], 8: [36, 6, 3] };
+const FORMS = { 4: "Экзамен", 8: "Экзамен" };
+const REMOVE = { 4: ["Практикум: сцена с движением", "Практикум: жанровая сцена"] };
+const KRP = { 6: "Курсовая работа: консультации по теоретической части, подготовка к защите (по дорожной карте курсовой работы)" };
 const INDIV = {
   1: "Индивидуальные занятия: разбор раскадровок и первых этюдов, работа с камерой",
   2: "Индивидуальные занятия: работа над видеоэтюдами, мизансцена, монтаж",
@@ -11,22 +14,4 @@ const INDIV = {
   7: "Индивидуальные занятия: консультации по фильму ВКР",
   8: "Индивидуальные занятия: подготовка к защите ВКР, методика работы со студией",
 };
-
-function apply(sems) {
-  for (const s of sems) {
-    const [tot, ind, att, krp = 0] = HOURS[s.n];
-    const group = tot - ind - att - krp;
-    const n = s.lessons.length;
-    const odd = group - 2 * n; // 0 или -1
-    if (odd !== 0 && odd !== -1) throw new Error(`Семестр ${s.n}: ${n} занятий не дают ${group} ч`);
-    s.lessons = s.lessons.map((l, i) => [...l.slice(0, 5), odd === -1 && i === n - 1 ? 1 : 2]);
-    s.hours = { tot, ind, att, krp, group };
-    s.krpText = KRP[s.n];
-    s.indivText = INDIV[s.n];
-    let k = 0;
-    s.lessons.forEach((l, i) => { if (l[0] === "С") s.seminars[k++].lesson = i + 1; });
-    if (s.tickets && s.tickets.length !== 20) throw new Error(`Семестр ${s.n}: билетов ${s.tickets.length}`);
-  }
-  return sems;
-}
-module.exports = { apply };
+module.exports = { apply: (sems) => finalize(sems, { HOURS, INDIV, KRP, FORMS, REMOVE }) };
