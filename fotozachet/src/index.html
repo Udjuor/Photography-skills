@@ -76,6 +76,11 @@ button.gabs{background:#8a847b;color:#fff;border:0}
 .toast.on{opacity:1}
 .fs .exam{grid-template-columns:1fr} .fs .slist-card{display:none}
 .fs header{display:none}
+.sems{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.sems button{font:inherit;border:1px solid var(--line);background:#fff;padding:7px 14px;border-radius:99px;cursor:pointer}
+.sems button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.grp{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 4px}
+.note{background:#fdf5f0;border:1px solid #e8c9b9;border-radius:10px;padding:10px 14px;font-size:15px}
 .proto h1{font-size:20px;text-align:center;margin:4px 0}
 .proto p{margin:4px 0}
 @media print{
@@ -88,7 +93,7 @@ button.gabs{background:#8a847b;color:#fff;border:0}
 </head>
 <body>
 <header>
-  <div class="logo">Фото<span>Зачёт</span></div>
+  <div class="logo">Фото<span>Зачёт</span> <span id="pmtag" style="color:#cfc9bf;font-size:13px;font-weight:400;letter-spacing:0"></span></div>
   <nav id="nav"></nav>
   <div class="sp"></div>
   <button class="b sm" onclick="quitApp()" style="background:#3a3631;color:#fff;border-color:#3a3631">Выход</button>
@@ -104,6 +109,9 @@ let view = "exam";
 let selStudent = null;  // id выбранного студента в текущем зачёте
 let shuffling = false;
 let tick = null;
+let CAT = { items: [] }; // аттестации ПМ.01 по рабочей программе (встроены в программу)
+let progSem = 1;         // выбранный семестр на вкладке «Программа»
+let preset = null;       // аттестация из программы, выбранная для нового зачёта
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const $ = (id) => document.getElementById(id);
@@ -114,8 +122,9 @@ const fmtTime = (ts) => ts ? new Date(ts).toLocaleTimeString("ru-RU", { hour: "2
 function rnd(n) { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 2200); }
 
-const TYPES = { zach: "Зачёт", dz: "Дифференцированный зачёт", exam: "Экзамен" };
-const TITLES = { zach: "ПРОТОКОЛ ЗАЧЁТА", dz: "ПРОТОКОЛ ДИФФЕРЕНЦИРОВАННОГО ЗАЧЁТА", exam: "ПРОТОКОЛ ЭКЗАМЕНА" };
+const TYPES = { kontr: "Контрольный урок", zach: "Зачёт", dz: "Дифференцированный зачёт", exam: "Экзамен", pm: "Экзамен по модулю" };
+const TITLES = { kontr: "ПРОТОКОЛ КОНТРОЛЬНОГО УРОКА", zach: "ПРОТОКОЛ ЗАЧЁТА", dz: "ПРОТОКОЛ ДИФФЕРЕНЦИРОВАННОГО ЗАЧЁТА", exam: "ПРОТОКОЛ ЭКЗАМЕНА", pm: "ПРОТОКОЛ ЭКЗАМЕНА ПО МОДУЛЮ" };
+const catItem = (id) => CAT.items.find((x) => x.id === id) || null;
 function gradeSet(type) {
   return type === "zach"
     ? [["Зачтено", "gz"], ["Не зачтено", "gn"], ["Не явился", "gabs"]]
@@ -124,12 +133,15 @@ function gradeSet(type) {
 const gradeWord = { "5": "5 (отлично)", "4": "4 (хорошо)", "3": "3 (удовлетворительно)", "2": "2 (неудовлетворительно)" };
 
 async function load() {
+  try { CAT = await (await fetch("/api/catalog")).json(); } catch (e) {}
   const r = await fetch("/api/state");
   S = await r.json();
   if (!S) S = {
-    settings: { college: "Якутский колледж культуры и искусств (ЯККиИ)", discipline: "Мастерство фотосъёмки", teacher: "", minutes: 20 },
+    settings: { college: CAT.college || "Якутский колледж культуры и искусств (ЯККиИ)", discipline: "", teacher: "", minutes: 20 },
     groups: [], sets: [], sessions: [], activeId: null,
   };
+  if (!S.activeId) view = "program";
+  $("pmtag").textContent = CAT.items.length ? `ПМ.01 · набор ${CAT.set}` : "";
   render();
 }
 let saveT = null;
@@ -143,14 +155,39 @@ const setOf = (id) => S.sets.find((s) => s.id === id);
 
 // ================= навигация =================
 function renderNav() {
-  const items = [["exam", "Зачёт"], ["groups", "Группы"], ["sets", "Билеты"], ["history", "Протоколы"], ["settings", "Настройки"]];
+  const items = [["program", "Программа"], ["exam", "Зачёт"], ["groups", "Группы"], ["sets", "Билеты"], ["history", "Протоколы"], ["settings", "Настройки"]];
   $("nav").innerHTML = items.map(([k, t]) => `<button class="${view === k ? "on" : ""}" onclick="go('${k}')">${t}</button>`).join("");
 }
 function go(v) { view = v; render(); }
 function render() {
   renderNav();
   clearInterval(tick); tick = null;
-  ({ exam: rExam, groups: rGroups, sets: rSets, history: rHistory, settings: rSettings, proto: rProto })[view]();
+  ({ program: rProgram, exam: rExam, groups: rGroups, sets: rSets, history: rHistory, settings: rSettings, proto: rProto })[view]();
+}
+
+// ================= ПРОГРАММА ПМ.01 =================
+function doneFor(id) { return S.sessions.filter((a) => a.catalogId === id); }
+function rProgram() {
+  const list = CAT.items.filter((x) => x.sem === progSem);
+  const groups = ["МДК", "Практики", "Экзамен по модулю"];
+  $("app").innerHTML = `
+  <h2>Аттестации по рабочей программе</h2>
+  <p class="muted" style="margin-top:-8px">${esc(CAT.module || "")}, набор ${esc(CAT.set || "")}. Билеты уже загружены — выберите семестр и нажмите «Провести».</p>
+  <div class="sems">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button class="${n === progSem ? "on" : ""}" onclick="progSem=${n};render()">${n} семестр · ${Math.ceil(n / 2)} курс</button>`).join("")}</div>
+  <div class="card">
+  ${groups.map((gname) => { const L = list.filter((x) => x.group === gname); if (!L.length) return "";
+    return `<div class="grp">${gname}</div><table class="tbl"><tr><th style="width:150px">Индекс</th><th>Название</th><th style="width:220px">Форма</th><th style="width:110px">Билеты</th><th style="width:160px">Проведено</th><th style="width:120px"></th></tr>
+    ${L.map((x) => { const d = doneFor(x.id); const fin = d.filter((a) => a.finished);
+      return `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}${x.note ? `<div class="muted" style="font-size:13px">${esc(x.note)}</div>` : ""}</td>
+      <td><span class="pill ${x.type === "kontr" ? "" : "wait"}">${esc(x.form)}</span></td>
+      <td>${x.tickets.length ? x.tickets.length + " бил." : `<span class="muted">без билетов</span>`}</td>
+      <td>${fin.length ? fin.map((a) => `<a href="#" onclick="protoId='${a.id}';go('proto');return false">${esc(a.groupName)} ${fmtDate(a.date)}</a>`).join("<br>") : `<span class="muted">—</span>`}</td>
+      <td style="text-align:right"><button class="b sm p" onclick="startFromCat('${x.id}')">Провести</button></td></tr>`; }).join("")}</table>`; }).join("")}
+  </div>`;
+}
+function startFromCat(id) {
+  if (active() && !confirm("Сейчас идёт другой зачёт. Он сохранится в «Протоколах», к нему можно вернуться. Начать новый?")) return;
+  preset = id; S.activeId = null; save(); go("exam");
 }
 
 // ================= ГРУППЫ =================
@@ -265,8 +302,8 @@ function rExam() {
   const done = a.results.filter((r) => r.grade).length;
   $("app").innerHTML = `
   <div class="row noprint" style="align-items:center;justify-content:space-between;margin-bottom:12px">
-    <div><h2 style="margin:0">${TYPES[a.type]} · ${esc(g ? g.name : a.groupName)} · ${esc(st ? st.name : a.setName)}</h2>
-    <div class="muted">${fmtDate(a.date)} · оценено ${done} из ${students.length} · на подготовку ${a.minutes} мин</div></div>
+    <div><h2 style="margin:0">${TYPES[a.type]} · ${esc(g ? g.name : a.groupName)} · ${esc(a.code ? a.code + " " + a.discipline : (st ? st.name : a.setName))}</h2>
+    <div class="muted">${a.sem ? a.sem + " семестр · " : ""}${fmtDate(a.date)} · оценено ${done} из ${students.length}${a.noTickets ? " · без билетов" : ` · на подготовку ${a.minutes} мин`}</div></div>
     <div style="display:flex;gap:8px">
       <button class="b" onclick="toggleFS()">Во весь экран</button>
       <button class="b p" onclick="finishSession()">Завершить и сформировать протокол</button>
@@ -290,7 +327,7 @@ function rExam() {
 function statusPill(r, a) {
   if (!r) return `<span class="pill">—</span>`;
   if (r.grade) { const bad = ["Не зачтено", "2", "Не явился"].includes(r.grade); return `<span class="pill ${bad ? "bad" : "ok"}">${esc(r.grade)}</span>`; }
-  if (r.ticketN != null) return `<span class="pill wait" data-left="${r.studentId}">${leftStr(r, a)}</span>`;
+  if (r.ticketN != null && r.start) return `<span class="pill wait" data-left="${r.studentId}">${leftStr(r, a)}</span>`;
   return `<span class="pill">—</span>`;
 }
 function leftMs(r, a) { return r.start + a.minutes * 60000 + (r.extra || 0) * 60000 - Date.now() + (r.pausedAcc || 0) + (r.pausedAt ? Date.now() - r.pausedAt : 0); }
@@ -306,6 +343,7 @@ function rStage() {
   if (!selStudent) { el.innerHTML = `<div class="center"><div class="muted" style="font-size:20px">Преподаватель выбирает студента из списка</div></div>`; return; }
   const s = a.roster.find((x) => x.id === selStudent);
   const r = a.results.find((x) => x.studentId === selStudent);
+  if (a.noTickets) return rStageNoTickets(a, s, r);
   if (!r || r.ticketN == null) {
     const left = availableTickets(a).length;
     el.innerHTML = `<div class="center">
@@ -343,6 +381,25 @@ function rStage() {
       ${r.grade ? `<div style="margin-top:12px"><span class="pill ok">Оценка сохранена: ${esc(r.grade)}</span> <button class="b sm" onclick="nextStudent()">Следующий студент →</button> <button class="b sm" onclick="clearGrade()">Отменить оценку</button></div>` : ""}
     </div>`;
 }
+// аттестация без билетов: показ, защита работы или отчёта по практике
+function rStageNoTickets(a, s, r) {
+  const gs = gradeSet(a.type);
+  $("stage").innerHTML = `
+    <div class="who">${esc(s.name)}</div>
+    ${a.note ? `<div class="note" style="margin:8px 0 16px">${esc(a.note)}</div>` : ""}
+    <h3>Оценка</h3>
+    <div class="grades">${gs.map(([v, c]) => `<button class="b ${c} ${r && r.grade === v ? "on" : ""}" onclick="setGradeNT('${v}')">${v}</button>`).join("")}</div>
+    <label>Примечание (что показал, замечания)</label>
+    <input type="text" id="cmt" value="${esc((r && r.comment) || "")}" oninput="setCommentNT(this.value)">
+    ${r && r.grade ? `<div style="margin-top:12px"><span class="pill ok">Оценка сохранена: ${esc(r.grade)}</span> <button class="b sm" onclick="nextStudent()">Следующий студент →</button> <button class="b sm" onclick="clearGrade()">Отменить оценку</button></div>` : ""}`;
+}
+function resNT() {
+  const a = active(); let r = a.results.find((x) => x.studentId === selStudent);
+  if (!r) { const s = a.roster.find((x) => x.id === selStudent); r = { studentId: selStudent, name: s.name, ticketN: null }; a.results.push(r); }
+  return r;
+}
+function setGradeNT(v) { const r = resNT(); r.grade = v; r.gradedAt = Date.now(); save(); render(); }
+function setCommentNT(v) { resNT().comment = v; save(); }
 function updateTimers() {
   const a = active(); if (!a) return;
   document.querySelectorAll("[data-left]").forEach((el) => { const r = a.results.find((x) => x.studentId === el.dataset.left); if (r && !r.grade) el.textContent = leftStr(r, a); });
@@ -424,7 +481,7 @@ function addMin(m) { const a = active(); const r = a.results.find((x) => x.stude
 function resetTimer() { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); Object.assign(r, { start: Date.now(), extra: 0, pausedAcc: 0, pausedAt: null, beeped: false }); save(); render(); }
 function nextStudent() {
   const a = active();
-  const nx = a.roster.find((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || (!r.grade && r.ticketN == null); });
+  const nx = a.roster.find((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || (!r.grade && (a.noTickets || r.ticketN == null)); });
   selStudent = nx ? nx.id : null; render();
 }
 function toggleFS() {
@@ -435,43 +492,68 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 
 function rNewSession() {
   const st = S.settings;
+  const it = preset ? catItem(preset) : null;
+  const needSet = !it && !S.sets.length;
+  const opts = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => { const L = CAT.items.filter((x) => x.sem === n); return L.length ? `<optgroup label="${n} семестр (${Math.ceil(n / 2)} курс)">${L.map((x) => `<option value="${x.id}" ${it && it.id === x.id ? "selected" : ""}>${esc(x.code)} ${esc(x.name)} — ${esc(x.form)}</option>`).join("")}</optgroup>` : ""; }).join("");
   $("app").innerHTML = `
   <h2>Новый зачёт / экзамен</h2>
-  ${!S.groups.length || !S.sets.length ? `<div class="card" style="border-color:#e8c9b9;background:#fdf5f0">Для начала добавьте ${!S.groups.length ? `<a href="#" onclick="go('groups')">группу со студентами</a>` : ""}${!S.groups.length && !S.sets.length ? " и " : ""}${!S.sets.length ? `<a href="#" onclick="go('sets')">набор билетов</a>` : ""}.</div>` : ""}
-  <div class="card" style="max-width:760px">
+  ${!S.groups.length ? `<div class="card" style="border-color:#e8c9b9;background:#fdf5f0">Для начала добавьте <a href="#" onclick="go('groups')">группу со студентами</a>.</div>` : ""}
+  <div class="card" style="max-width:820px">
+    <label>Аттестация по рабочей программе ПМ.01</label>
+    <select id="fcat" onchange="preset=this.value||null;render()"><option value="">— свой набор билетов (не из программы) —</option>${opts}</select>
+    ${it ? `<div class="note" style="margin-top:10px"><b>${esc(it.form)}</b> · ${esc(it.code)} «${esc(it.name)}» · ${it.sem} семестр, ${it.course} курс ·
+      ${it.tickets.length ? `${it.tickets.length} билетов уже загружены` : "без билетов: оценка за показ, защиту работы или отчёта"}${it.note ? `<br><span class="muted">${esc(it.note)}</span>` : ""}
+      ${it.tickets.length ? `<br><a href="#" onclick="copyCatToSet();return false">Скопировать билеты в «Билеты», чтобы поправить</a>` : ""}</div>` : ""}
     <div class="row">
-      <div class="col"><label>Вид аттестации</label><select id="ftype">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      ${it ? "" : `<div class="col"><label>Вид аттестации</label><select id="ftype">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>`}
       <div class="col"><label>Дата</label><input type="date" id="fdate" value="${today()}"></div>
     </div>
     <div class="row">
       <div class="col"><label>Группа</label><select id="fgroup">${S.groups.map((g) => `<option value="${g.id}">${esc(g.name)} (${g.students.length} чел.)</option>`).join("")}</select></div>
-      <div class="col"><label>Набор билетов</label><select id="fset">${S.sets.map((s) => `<option value="${s.id}">${esc(s.name)} (${s.tickets.length} бил.)</option>`).join("")}</select></div>
+      ${it ? "" : `<div class="col"><label>Набор билетов</label><select id="fset">${S.sets.map((s) => `<option value="${s.id}">${esc(s.name)} (${s.tickets.length} бил.)</option>`).join("")}</select></div>`}
     </div>
-    <label>Дисциплина</label><input type="text" id="fdisc" value="${esc(st.discipline)}">
+    ${it ? "" : `<label>Дисциплина</label><input type="text" id="fdisc" value="${esc(st.discipline)}">`}
     <div class="row">
       <div class="col"><label>Преподаватель (ФИО)</label><input type="text" id="fteach" value="${esc(st.teacher)}"></div>
-      <div class="col"><label>Члены комиссии (если есть)</label><input type="text" id="fcomm" value=""></div>
+      <div class="col"><label>Члены комиссии (если есть)</label><input type="text" id="fcomm" value="${it && it.type === "pm" ? esc(st.pmCommission || "") : ""}"></div>
     </div>
+    ${it && !it.tickets.length ? "" : `
     <div class="row">
-      <div class="col" style="max-width:220px"><label>Время на подготовку, мин</label><input type="number" id="fmin" min="1" max="240" value="${st.minutes || 20}"></div>
+      <div class="col" style="max-width:220px"><label>Время на подготовку, мин</label><input type="number" id="fmin" min="1" max="300" value="${(it && it.minutes) || st.minutes || 20}"></div>
     </div>
     <label class="chk"><input type="checkbox" id="fnorep" checked> Билеты не повторяются, пока колода не закончится</label>
-    <label class="chk"><input type="checkbox" id="fredraw" checked> Разрешить перетягивать билет (фиксируется в протоколе)</label>
-    <div style="margin-top:18px"><button class="b p" onclick="startSession()" ${!S.groups.length || !S.sets.length ? "disabled" : ""}>Начать</button></div>
+    <label class="chk"><input type="checkbox" id="fredraw" checked> Разрешить перетягивать билет (фиксируется в протоколе)</label>`}
+    ${needSet ? `<p class="muted">Своих наборов билетов пока нет — выберите аттестацию из программы или <a href="#" onclick="go('sets')">загрузите набор</a>.</p>` : ""}
+    <div style="margin-top:18px"><button class="b p" onclick="startSession()" ${!S.groups.length || needSet ? "disabled" : ""}>Начать</button></div>
   </div>`;
 }
+function copyCatToSet() {
+  const it = catItem(preset); const s = { id: uid(), name: `${it.code} ${it.name} — ${it.sem} семестр`, tickets: JSON.parse(JSON.stringify(it.tickets)) };
+  S.sets.push(s); editSet = s.id; save(); go("sets"); toast("Билеты скопированы — после правки выберите этот набор как «свой»");
+}
 function startSession() {
-  const g = groupOf($("fgroup").value), s = setOf($("fset").value);
+  const it = preset ? catItem(preset) : null;
+  const g = groupOf($("fgroup").value);
   if (!g || !g.students.length) { alert("В группе нет студентов."); return; }
-  if (!s || !s.tickets.length) { alert("В наборе нет билетов."); return; }
-  const a = {
-    id: uid(), type: $("ftype").value, date: $("fdate").value, groupId: g.id, groupName: g.name, setId: s.id, setName: s.name,
-    discipline: $("fdisc").value.trim(), teacher: $("fteach").value.trim(), commission: $("fcomm").value.trim(),
-    minutes: Math.max(1, +$("fmin").value || 20), noRepeat: $("fnorep").checked, allowRedraw: $("fredraw").checked,
-    roster: g.students.map((x) => ({ id: x.id, name: x.name })), ticketsSnapshot: s.tickets, results: [], finished: false,
-  };
-  S.settings.teacher = a.teacher; S.settings.discipline = a.discipline; S.settings.minutes = a.minutes;
-  S.sessions.push(a); S.activeId = a.id; selStudent = null; save(); render();
+  let base;
+  if (it) {
+    base = { type: it.type, catalogId: it.id, code: it.code, sem: it.sem, course: it.course, group: it.group, note: it.note || "",
+      setId: null, setName: it.tickets.length ? `${it.sem} семестр` : "без билетов", discipline: it.name, ticketsSnapshot: it.tickets, noTickets: !it.tickets.length };
+  } else {
+    const s = setOf($("fset").value);
+    if (!s || !s.tickets.length) { alert("В наборе нет билетов."); return; }
+    base = { type: $("ftype").value, setId: s.id, setName: s.name, discipline: $("fdisc").value.trim(), ticketsSnapshot: s.tickets };
+    S.settings.discipline = base.discipline;
+  }
+  const a = Object.assign(base, {
+    id: uid(), date: $("fdate").value, groupId: g.id, groupName: g.name,
+    teacher: $("fteach").value.trim(), commission: $("fcomm").value.trim(),
+    minutes: Math.max(1, +($("fmin") || {}).value || 20), noRepeat: $("fnorep") ? $("fnorep").checked : true, allowRedraw: $("fredraw") ? $("fredraw").checked : false,
+    roster: g.students.map((x) => ({ id: x.id, name: x.name })), results: [], finished: false,
+  });
+  S.settings.teacher = a.teacher; if (!it || it.tickets.length) S.settings.minutes = a.minutes;
+  if (it && it.type === "pm") S.settings.pmCommission = a.commission;
+  preset = null; S.sessions.push(a); S.activeId = a.id; selStudent = null; save(); render();
 }
 function finishSession() {
   const a = active();
@@ -488,7 +570,9 @@ function protoData(a) {
     const r = a.results.find((x) => x.studentId === s.id) || {};
     let tk = r.ticketN != null ? String(r.ticketN) : "—";
     if (r.prevTickets && r.prevTickets.length) tk += ` (перетянут: ${r.prevTickets.join(", ")})`;
-    const g = a.type === "zach" ? (r.grade || "") : (gradeWord[r.grade] || r.grade || "");
+    let g = a.type === "zach" ? (r.grade || "") : (gradeWord[r.grade] || r.grade || "");
+    if (a.type === "pm" && ["5", "4", "3"].includes(r.grade)) g += " — ВД освоен";
+    if (a.type === "pm" && r.grade === "2") g += " — ВД не освоен";
     return { n: i + 1, name: s.name, ticket: tk, time: fmtTime(r.start), grade: g, comment: r.comment || "" };
   });
   const gs = a.roster.map((s) => (a.results.find((x) => x.studentId === s.id) || {}).grade);
@@ -505,9 +589,15 @@ function protoData(a) {
       `«5» — ${cnt("5")}, «4» — ${cnt("4")}, «3» — ${cnt("3")}, «2» — ${cnt("2")}. Средний балл: ${avg}.`,
       `Успеваемость: ${present ? Math.round((cnt("5") + cnt("4") + cnt("3")) / present * 100) : 0}%. Качество знаний: ${present ? Math.round((cnt("5") + cnt("4")) / present * 100) : 0}%.`];
   }
-  const fileName = `Протокол_${a.groupName}_${a.setName}_${fmtDate(a.date)}.docx`.replace(/\s+/g, "_");
+  if (a.type === "pm") summary.push(`Вид деятельности освоен: ${cnt("5") + cnt("4") + cnt("3")}, не освоен: ${cnt("2")}.`);
+  let subject = "", info = "";
+  if (a.code) {
+    subject = a.group === "Практики" ? `по практике ${a.code} «${a.discipline}»` : a.type === "pm" ? `по профессиональному модулю ПМ.01 ${a.discipline.replace(/^Экзамен по модулю /, "")} (${a.code})` : `по ${a.code} «${a.discipline}»`;
+    info = `Группа: ${a.groupName}    Курс: ${a.course}    Семестр: ${a.sem}` + (a.noTickets ? "" : "    Билеты по рабочей программе");
+  }
+  const fileName = (a.code ? `Протокол_${a.groupName}_${a.code}_${a.sem}сем_${fmtDate(a.date)}.docx` : `Протокол_${a.groupName}_${a.setName}_${fmtDate(a.date)}.docx`).replace(/\s+/g, "_");
   return { college: S.settings.college, title: TITLES[a.type], discipline: a.discipline, group: a.groupName, set: a.setName, date: fmtDate(a.date),
-    teacher: a.teacher, commission: a.commission, rows, summary, fileName };
+    teacher: a.teacher, commission: a.commission, subject, info, rows, summary, fileName };
 }
 function rProto() {
   const a = S.sessions.find((x) => x.id === protoId); if (!a) return go("history");
@@ -523,8 +613,8 @@ function rProto() {
   <div class="card proto">
     <p style="text-align:center;font-weight:600">${esc(p.college)}</p>
     <h1>${p.title}</h1>
-    <p style="text-align:center">по дисциплине «${esc(p.discipline)}»</p>
-    <p>Группа: <b>${esc(p.group)}</b> &nbsp; Набор билетов: ${esc(p.set)}</p>
+    <p style="text-align:center">${p.subject ? esc(p.subject) : `по дисциплине «${esc(p.discipline)}»`}</p>
+    <p>${p.info ? esc(p.info) : `Группа: <b>${esc(p.group)}</b> &nbsp; Набор билетов: ${esc(p.set)}`}</p>
     <p>Дата проведения: ${p.date}</p>
     <p>Преподаватель: ${esc(p.teacher)}</p>
     ${p.commission ? `<p>Члены комиссии: ${esc(p.commission)}</p>` : ""}
@@ -548,10 +638,10 @@ function rHistory() {
   $("app").innerHTML = `
   <h2>Протоколы</h2>
   <div class="card">
-  ${list.length ? `<table class="tbl"><tr><th>Дата</th><th>Вид</th><th>Группа</th><th>Билеты</th><th>Статус</th><th></th></tr>
-  ${list.map((a) => `<tr><td>${fmtDate(a.date)}</td><td>${TYPES[a.type]}</td><td>${esc(a.groupName)}</td><td>${esc(a.setName)}</td>
-    <td>${a.id === S.activeId ? `<span class="pill wait">идёт</span>` : `<span class="pill ok">завершён</span>`}</td>
-    <td style="text-align:right">${a.id === S.activeId ? `<button class="b sm" onclick="go('exam')">Открыть</button>` : `<button class="b sm" onclick="protoId='${a.id}';go('proto')">Протокол</button>`}
+  ${list.length ? `<table class="tbl"><tr><th>Дата</th><th>Вид</th><th>Группа</th><th>Дисциплина / билеты</th><th>Статус</th><th></th></tr>
+  ${list.map((a) => `<tr><td>${fmtDate(a.date)}</td><td>${TYPES[a.type]}</td><td>${esc(a.groupName)}</td><td>${a.code ? esc(a.code + " " + a.discipline + ", " + a.sem + " сем.") : esc(a.setName)}</td>
+    <td>${a.id === S.activeId ? `<span class="pill wait">идёт</span>` : a.finished ? `<span class="pill ok">завершён</span>` : `<span class="pill">не завершён</span>`}</td>
+    <td style="text-align:right">${a.id === S.activeId ? `<button class="b sm" onclick="go('exam')">Открыть</button>` : a.finished ? `<button class="b sm" onclick="protoId='${a.id}';go('proto')">Протокол</button>` : `<button class="b sm" onclick="reopen('${a.id}')">Продолжить</button>`}
     <button class="b sm danger" onclick="delSession('${a.id}')">✕</button></td></tr>`).join("")}</table>` : `<p class="muted">Протоколов пока нет.</p>`}
   </div>`;
 }
@@ -564,7 +654,7 @@ function rSettings() {
   <h2>Настройки</h2>
   <div class="card" style="max-width:760px">
     <label>Учебное заведение (шапка протокола)</label><input type="text" id="scol" value="${esc(st.college)}">
-    <label>Дисциплина по умолчанию</label><input type="text" id="sdisc" value="${esc(st.discipline)}">
+    <label>Дисциплина по умолчанию (для своих наборов билетов)</label><input type="text" id="sdisc" value="${esc(st.discipline)}">
     <label>Преподаватель по умолчанию</label><input type="text" id="steach" value="${esc(st.teacher)}">
     <label>Время на подготовку по умолчанию, мин</label><input type="number" id="smin" value="${st.minutes || 20}" style="max-width:200px">
     <div style="margin-top:16px"><button class="b p" onclick="saveSettings()">Сохранить</button></div>

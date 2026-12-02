@@ -114,6 +114,19 @@ function apply(sems) {
       ["К","Ценообразование и договор","Себестоимость, стоимость часа, права; самозанятость, ИП; договор и акт","Смета и договор на коммерческую съёмку","Прайс-лист и шаблон договора"],
       o[7], o[9], o[10], o[11], o[12], o[13], o[14], o[15], o[16]]; }
 
-  return finalize(sems, { HOURS, INDIV, FORMS, REMOVE });
+  const out = finalize(sems, { HOURS, INDIV, FORMS, REMOVE });
+  // Билеты: 20 на семестр, 1 — теория, 2 — технология съёмки, 3 — практическое задание (по нормативам семестра)
+  const C = require("./common");
+  for (const s of out) {
+    const { theory: T, practice: Pr } = C.fosQuestions(s);
+    s.tickets = [];
+    for (let t = 0; t < 20; t++) {
+      const a = t % T.length;
+      let b = (t + 1 + Math.floor(t / T.length)) % T.length;
+      if (b === a) b = (b + 1) % T.length;
+      s.tickets.push([T[a], T[b], Pr[t % Pr.length]]);
+    }
+  }
+  return out;
 }
 module.exports = { apply };

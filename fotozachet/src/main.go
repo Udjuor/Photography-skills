@@ -23,6 +23,11 @@ import (
 //go:embed index.html
 var indexHTML []byte
 
+// Каталог аттестаций ПМ.01 по рабочей программе (собирается generator/fotozachet_catalog.js)
+//
+//go:embed catalog.json
+var catalogJSON []byte
+
 const port = "17845"
 
 var (
@@ -83,6 +88,10 @@ func main() {
 		w.Write(indexHTML)
 	})
 	mux.HandleFunc("/api/state", handleState)
+	mux.HandleFunc("/api/catalog", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(catalogJSON)
+	})
 	mux.HandleFunc("/api/import", handleImport)
 	mux.HandleFunc("/api/protocol", handleProtocol)
 	mux.HandleFunc("/api/backup", handleBackup)
@@ -342,6 +351,8 @@ type Proto struct {
 	Date       string     `json:"date"`
 	Teacher    string     `json:"teacher"`
 	Commission string     `json:"commission"`
+	Subject    string     `json:"subject"` // строка «по МДК …» / «по практике …»; если пусто — «по дисциплине «…»»
+	Info       string     `json:"info"`    // строка «Группа … семестр …»; если пусто — группа и набор билетов
 	Rows       []ProtoRow `json:"rows"`
 	Summary    []string   `json:"summary"`
 	FileName   string     `json:"fileName"`
@@ -387,8 +398,16 @@ func handleProtocol(w http.ResponseWriter, r *http.Request) {
 	var body strings.Builder
 	body.WriteString(para(p.College, true, 24, "center"))
 	body.WriteString(para(p.Title, true, 28, "center"))
-	body.WriteString(para("по дисциплине «"+p.Discipline+"»", false, 24, "center"))
-	body.WriteString(para("Группа: "+p.Group+"    Набор билетов: "+p.Set, false, 24, ""))
+	if p.Subject != "" {
+		body.WriteString(para(p.Subject, false, 24, "center"))
+	} else {
+		body.WriteString(para("по дисциплине «"+p.Discipline+"»", false, 24, "center"))
+	}
+	if p.Info != "" {
+		body.WriteString(para(p.Info, false, 24, ""))
+	} else {
+		body.WriteString(para("Группа: "+p.Group+"    Набор билетов: "+p.Set, false, 24, ""))
+	}
 	body.WriteString(para("Дата проведения: "+p.Date, false, 24, ""))
 	body.WriteString(para("Преподаватель: "+p.Teacher, false, 24, ""))
 	if p.Commission != "" {

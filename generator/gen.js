@@ -524,7 +524,7 @@ async function fos() {
     ch.push(P("Практические задания:", { italics: true, keepNext: true, after: 40, before: 80 }));
     practice.forEach((q) => ch.push(num(q, `fp${s.n}`)));
   });
-  ch.push(P(C.fosTicketsNote, { italics: true, before: 160 }));
+  ch.push(P("Билеты по 20 на каждый семестр составлены из этих вопросов и заданий и лежат в папке «06_Зачеты_и_экзамены». Все билеты, формы аттестации по семестрам и экзамен по модулю уже встроены в программу «ФотоЗачёт» (вкладка «Программа»): загружать их вручную не нужно.", { italics: true, before: 160 }));
   const refs = ["fq", "fp"].flatMap((r) => sems.map((s) => r + s.n));
   await save(makeDoc(ch, { refs }), `08_Оценочные_средства/ФОС_${C.files.fosName}.docx`);
 }

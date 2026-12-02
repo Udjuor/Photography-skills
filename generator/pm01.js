@@ -289,4 +289,5 @@ async function exam() {
   await save(makeDoc(ch, { refs: ["ex"] }), "Экзамен_по_модулю/Экзамен_по_модулю_ПМ.01.docx");
 }
 
-(async () => { await program(); await practices(); await exam(); console.log("pm01 done"); })().catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) (async () => { await program(); await practices(); await exam(); console.log("pm01 done"); })().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { EXTRA, PRACT, FULL };
