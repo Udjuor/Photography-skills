@@ -73,7 +73,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: Turgutu: ${{ steps.ver.outputs.ver }}
+          name: "Turgutu: ${{ steps.ver.outputs.ver }}"
           body_path: .github/release-notes.md
           make_latest: true
           files: |
