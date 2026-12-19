@@ -176,8 +176,9 @@ function prCalc(pr, a) {
   const A0 = pr.a.reduce((s, v) => s + (v || 0), 0);
   const A = Math.max(0, A0 - (pr.tb === "warn" ? 5 : 0));
   const B = PR_B.reduce((s, [, pts], i) => s + (pr.b[i] ? (pr.allAtOnce && i >= 2 && i <= 4 ? pts / 2 : pts) : 0), 0);
-  const mins = prMins(pr);
-  const V = prTimePts(mins, norm) || 0;
+  let mins = prMins(pr), V;
+  if (a.split) { const lt = spLate(a, pr.t1); mins = pr.t1 && pr.t0 ? Math.ceil((pr.t1 - pr.t0) / 60000) : null; V = lt == null ? 0 : spLatePts(lt); }
+  else V = prTimePts(mins, norm) || 0;
   const expr = pr.g2 != null && pr.g[4] != null ? (pr.g[4] + pr.g2) / 2 : pr.g[4];
   const gv = pr.g.slice(0, 4).concat([expr]);
   const G = gv.reduce((s, v) => s + (v || 0), 0);
@@ -186,7 +187,7 @@ function prCalc(pr, a) {
   const missing = [];
   if (!pr.tb) missing.push("техника безопасности");
   if (pr.a.some((v) => v == null)) missing.push("блок А");
-  if (mins == null) missing.push("время");
+  if (mins == null) missing.push(a.split ? "отметка «Сдано»" : "время");
   if (pr.g.some((v) => v == null)) missing.push("результат");
   if (pr.d == null) missing.push("объяснение");
   const pass = pr.tb !== "stop" && total >= 60 && G >= 25;
@@ -220,12 +221,12 @@ function prElapsed(pr) { if (!pr.t0) return "—"; const ms = (pr.t1 || Date.now
 function seg(opts, cur, fn, badVal) {
   return `<span class="seg">${opts.map(([v, t]) => `<button class="${cur === v ? "on" : ""} ${badVal != null && v === badVal ? "bad" : ""}" onclick="${fn}(${JSON.stringify(v).replace(/"/g, "&quot;")})">${t}</button>`).join("")}</span>`;
 }
-function rPractical(a, r) {
+function rPractical(a, r, embedded) {
   const pr = prOf(r); const c = prCalc(pr, a);
   const aw = (v) => v === 0 ? "нет" : v === 3 ? "да" : String(v);
   return `<div class="pr">
-    <h3 style="margin:0 0 4px">Практическая часть — оценочный лист</h3>
-    <div class="muted" style="font-size:13px">Сумма 100 баллов. Зачтено: от 60 баллов, результат (блок Г) от 25 из 50, нет неустранённых нарушений ТБ.</div>
+    <h3 style="margin:0 0 4px">${embedded ? "Оценочный лист практического задания" : "Практическая часть — оценочный лист"}</h3>
+    <div class="muted" style="font-size:13px">${embedded ? `Сумма 100 баллов; в итог идёт как практика — до ${a.split.wP} баллов. Нарушение ТБ или результат (блок Г) меньше 25 из 50 — практика не зачтена.` : "Сумма 100 баллов. Зачтено: от 60 баллов, результат (блок Г) от 25 из 50, нет неустранённых нарушений ТБ."}</div>
     <h4><span>Допуск: техника безопасности</span></h4>
     <div class="it"><span>Грубое нарушение: стойка без растяжки, кабель через проход, замена лампы на включённом приборе, свет в глаза модели вплотную</span>
       ${seg([["ok", "соблюдена"], ["warn", "замечание (−5 из А)"], ["stop", "повторное — стоп"]], pr.tb, "prTB", "stop")}</div>
@@ -234,24 +235,25 @@ function rPractical(a, r) {
     <h4><span>Б. Последовательность постановки света</span><span>${num(c.B)} / 20</span></h4>
     ${PR_B.map(([t, pts], i) => `<div class="it"><label style="margin:0;color:var(--ink);font-size:14px;display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" ${pr.b[i] ? "checked" : ""} onchange="prToggleB(${i})"> ${i + 1}. ${esc(t)}</label><span class="muted">${pts} б.</span></div>`).join("")}
     <div class="it"><label style="margin:0;color:var(--ink);font-size:14px;display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" ${pr.allAtOnce ? "checked" : ""} onchange="prSet('allAtOnce',this.checked)"> Поставил все источники сразу и «крутил всё подряд» — шаги 3–5 наполовину</label></div>
-    <h4><span>В. Время (норматив ${c.norm} мин)</span><span>${c.mins == null ? "—" : prTimePts(c.mins, c.norm)} / 10</span></h4>
+    ${embedded ? `<h4><span>В. Сдача в срок (до ${esc(a.split.deadline)})</span><span>${num(c.V)} / 10</span></h4>
+    <div class="it"><span>${pr.t1 ? `Сдано в ${fmtTime(pr.t1)} — ${spLateWord(spLate(a, pr.t1))}` : "Ещё не сдано: отметьте «Сдано» вверху"}</span><span class="muted">в срок — 10, до 30 мин — 6, до 60 мин — 3</span></div>` : `<h4><span>В. Время (норматив ${c.norm} мин)</span><span>${c.mins == null ? "—" : prTimePts(c.mins, c.norm)} / 10</span></h4>
     <div class="it"><span>Секундомер задания: <b style="font-variant-numeric:tabular-nums" id="prclock">${prElapsed(pr)}</b>${pr.t1 ? " · остановлен" : pr.t0 ? " · идёт" : ""}</span>
       <span style="display:flex;gap:6px;align-items:center">
         <button class="b sm" onclick="prStart()">${pr.t0 ? "Заново" : "Старт задания"}</button>
         <button class="b sm p" onclick="prStop()" ${pr.t0 && !pr.t1 ? "" : "disabled"}>Кадр сдан</button>
         <input type="number" min="0" max="300" style="width:80px" placeholder="мин" value="${c.mins ?? ""}" onchange="prMinsInput(this.value)" title="Минуты можно вписать вручную">
-      </span></div>
+      </span></div>`}
     <h4><span>Г. Результат (кадр)</span><span>${num(c.G)} / 50</span></h4>
     ${PR_G.map((t, i) => `<div class="it"><span>${esc(t)}${i === 4 ? `<div class="muted" style="font-size:12px">2-й экзаменатор (необязательно): ${seg([[null, "—"], ...[...Array(11).keys()].map((v) => [v, String(v)])], pr.g2, "prG2")}</div>` : ""}</span>${seg([...Array(11).keys()].map((v) => [v, String(v)]), pr.g[i], `prG${i}`)}</div>`).join("")}
     ${pr.g2 != null && pr.g[4] != null ? `<div class="muted" style="font-size:13px">Выразительность — среднее двух экзаменаторов: ${num(c.expr)}${Math.abs(pr.g[4] - pr.g2) > 3 ? " · разница больше 3 баллов — обсудите кадр и поставьте балл вместе" : ""}</div>` : ""}
     <h4><span>Д. Объяснение своих решений</span><span>${pr.d ?? "—"} / 5</span></h4>
     <div class="it"><span>Почему рисующий здесь? Какое соотношение и почему? Что изменил бы за 10 минут?</span>${seg(PR_D.map(([v, t]) => [v, `${v} — ${t}`]), pr.d, "prD")}</div>
-    <div class="tot">
+    ${embedded ? `<div class="tot"><span>Лист: <b>${num(c.total)}</b> / 100</span><span>А ${num(c.A)} · Б ${num(c.B)} · В ${num(c.V)} · Г ${num(c.G)} · Д ${c.D}</span>${pr.tb === "stop" ? `<span class="pill bad">нарушение ТБ — практика не зачтена</span>` : c.G < 25 ? `<span class="pill bad">результат меньше 25 из 50</span>` : ""}</div>` : `<div class="tot">
       <span>Итого: <b>${num(c.total)}</b> / 100</span>
       <span>А ${num(c.A)} · Б ${num(c.B)} · В ${c.mins == null ? 0 : prTimePts(c.mins, c.norm)} · Г ${num(c.G)} · Д ${c.D}</span>
       <span class="pill ${c.pass ? "ok" : "bad"}">${pr.tb === "stop" ? "нарушение ТБ — задание прекращено" : c.pass ? "условия зачёта выполнены" : c.total < 60 ? "меньше 60 баллов" : "результат меньше 25 из 50"}</span>
       <button class="b p" onclick="prApply()">Поставить оценку: ${esc(c.suggest)}</button>
-    </div>
+    </div>`}
     ${c.missing.length ? `<div class="muted" style="font-size:13px;margin-top:6px">Не заполнено: ${c.missing.join(", ")} (считается как 0).</div>` : ""}
   </div>`;
 }
@@ -264,6 +266,149 @@ function prLine(a, r) {
   if (!a.practical || !r || !r.pr) return null;
   const c = prCalc(r.pr, a);
   return c;
+}
+// ===== теория и практика в разное время, оценка суммируется =====
+let stageTab = null; // "th" | "pt"
+function spDeadlineTs(a) { const t = (a.split && a.split.deadline) || ""; if (!/^\d{1,2}:\d{2}$/.test(t)) return null; return new Date(`${a.date}T${t.padStart(5, "0")}:00`).getTime(); }
+function spLate(a, ts) { if (!ts) return null; const d = spDeadlineTs(a); if (d == null) return 0; return Math.max(0, Math.ceil((ts - d) / 60000)); }
+function spLatePts(late) { return late <= 0 ? 10 : late <= 30 ? 6 : late <= 60 ? 3 : 0; }
+function spLateWord(late) { return late == null ? "" : late <= 0 ? "в срок" : `опоздание ${late} мин`; }
+function spParts(a, q) {
+  q = q || [];
+  if (a.split.source === "common") return { theory: q, task: a.split.task || "" };
+  if (q.length >= 2) return { theory: q.slice(0, -1), task: q[q.length - 1] };
+  return { theory: q, task: a.split.task || "" };
+}
+function spCalc(a, r) {
+  const sp = a.split; const parts = spParts(a, r.ticketQ);
+  const th = r.th || { s: [] };
+  const nq = parts.theory.length || 1;
+  const thFilled = r.ticketN != null && parts.theory.every((_, i) => th.s[i] != null);
+  const thPct = r.ticketN == null ? 0 : parts.theory.reduce((x, _, i) => x + (th.s[i] || 0), 0) / (nq * 10);
+  const pt = r.pt || {};
+  let ptPct = 0, ptFilled = false, ptBlock = null, prc = null;
+  if (a.practical) {
+    if (r.pr) { prc = prCalc(r.pr, a); ptPct = prc.total / 100; ptFilled = !prc.missing.length; if (r.pr.tb === "stop") ptBlock = "нарушение ТБ"; else if (prc.G < 25) ptBlock = "результат практики меньше 25 из 50"; }
+  } else if (pt.score != null) { ptPct = pt.score / 20; ptFilled = true; }
+  if (pt.none) { ptPct = 0; ptFilled = true; ptBlock = "практическое задание не сдано"; }
+  const thPts = thPct * sp.wT, ptPts = ptPct * sp.wP;
+  const total = Math.round((thPts + ptPts) * 10) / 10;
+  let why = null;
+  if (ptBlock) why = ptBlock;
+  else if (sp.minEach && thPct < 0.5) why = "теория меньше 50%";
+  else if (sp.minEach && ptPct < 0.5) why = "практика меньше 50%";
+  else if (total < 60) why = "меньше 60 баллов";
+  const pass = !why;
+  const suggest = a.type === "zach" ? (pass ? "Зачтено" : "Не зачтено") : (!pass ? "2" : total >= 85 ? "5" : total >= 70 ? "4" : "3");
+  return { parts, thPct, ptPct, thPts, ptPts, total, pass, why, suggest, thFilled, ptFilled, prc };
+}
+function spRes() { return prRes(); }
+function spTh(i, v) { const r = spRes(); r.th = r.th || { s: [] }; r.th.s[i] = v; r.th.at = Date.now(); save(); render(); }
+function spIssue(r, a) {
+  r.pt = r.pt || {}; if (r.pt.issuedAt) return false;
+  r.pt.issuedAt = Date.now(); r.pt.task = spParts(a, r.ticketQ).task;
+  if (a.practical) { const pr = prOf(r); pr.t0 = r.pt.issuedAt; pr.t1 = null; }
+  return true;
+}
+function spIssueOne() { const a = active(); spIssue(spRes(), a); save(); render(); }
+function spIssueAll() {
+  const a = active(); let n = 0;
+  a.roster.forEach((s) => {
+    const r = resOf(a, s.id, a.split.source === "common");
+    if (!r || r.admit === false || r.grade === "Не явился") return;
+    if (a.split.source !== "common" && r.ticketN == null) return;
+    if (spIssue(r, a)) n++;
+  });
+  save(); render(); toast(n ? `Задание выдано: ${n} чел.` : "Новых выдач нет — задание уже у всех, кто вытянул билет");
+}
+function spSubmit() { const a = active(); const r = spRes(); spIssue(r, a); r.pt.submittedAt = Date.now(); r.pt.none = false; if (a.practical) prOf(r).t1 = r.pt.submittedAt; save(); render(); }
+function spSubmitAt(v) {
+  const a = active(); const r = spRes(); if (!/^\d{1,2}:\d{2}$/.test(v)) return;
+  spIssue(r, a); r.pt.submittedAt = new Date(`${a.date}T${v.padStart(5, "0")}:00`).getTime(); r.pt.none = false; if (a.practical) prOf(r).t1 = r.pt.submittedAt; save(); render();
+}
+function spUnsubmit() { const r = spRes(); if (r.pt) { r.pt.submittedAt = null; r.pt.none = false; } if (r.pr) r.pr.t1 = null; save(); render(); }
+function spNone() { const r = spRes(); r.pt = r.pt || {}; r.pt.none = true; r.pt.submittedAt = null; save(); render(); }
+function spPtScore(v) { const r = spRes(); r.pt = r.pt || {}; r.pt.score = v; save(); render(); }
+function spApply() { const a = active(); const r = spRes(); r.grade = spCalc(a, r).suggest; r.gradedAt = Date.now(); save(); render(); }
+function spPill(a, r) {
+  if (!r || r.ticketN == null && !(r.pt && r.pt.issuedAt)) return null;
+  const c = spCalc(a, r);
+  const th = c.thFilled ? Math.round(c.thPts) : r.ticketN != null ? "…" : "—";
+  const pt = r.pt && r.pt.none ? "не сдал" : c.ptFilled ? Math.round(c.ptPts) : r.pt && r.pt.submittedAt ? "сдал" : r.pt && r.pt.issuedAt ? "в работе" : "—";
+  return `<span class="pill ${r.pt && r.pt.issuedAt && !r.pt.submittedAt && !r.pt.none ? "wait" : ""}">Т ${th} · П ${pt}</span>`;
+}
+function rStageSplit(a, s, r) {
+  const c = spCalc(a, r); const gs = gradeSet(a.type); const sp = a.split;
+  if (!stageTab) stageTab = c.thFilled ? "pt" : "th";
+  const pt = r.pt || {};
+  const tabBtn = (k, t) => `<button class="${stageTab === k ? "on" : ""}" onclick="stageTab='${k}';render()" style="font-size:16px;padding:7px 16px">${t}</button>`;
+  let body;
+  if (stageTab === "th") {
+    body = `
+    <div class="row" style="justify-content:space-between;align-items:flex-start;margin-top:12px">
+      <div class="muted">Билет вытянут в ${fmtTime(r.start)}${r.redraws ? ` · перетягиваний: ${r.redraws}` : ""}</div>
+      <div style="text-align:right">
+        <div class="timer" id="bigtimer">${leftStr(r, a)}</div>
+        <div class="tbar" style="justify-content:flex-end;margin:4px 0 0">
+          <button class="b sm" onclick="pauseTimer()">${r.pausedAt ? "Продолжить" : "Пауза"}</button>
+          <button class="b sm" onclick="addMin(5)">+5 мин</button>
+          <button class="b sm" onclick="resetTimer()">Сначала</button>
+        </div>
+      </div>
+    </div>
+    <div class="ticket" style="margin-top:10px">
+      <div class="tn">Билет № ${r.ticketN} · теория</div>
+      <ol>${c.parts.theory.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>
+    </div>
+    ${a.allowRedraw && !r.grade && !c.thFilled ? `<div style="margin-top:10px"><button class="b sm" onclick="redraw()">Перетянуть билет</button></div>` : ""}
+    <div class="pr">
+      <h3 style="margin:0 0 4px">Оценка теории</h3>
+      <div class="muted" style="font-size:13px">Каждый вопрос — от 0 до 10. Теория даёт до ${sp.wT} баллов из 100.</div>
+      ${c.parts.theory.map((q, i) => `<div class="it"><span>${i + 1}. ${esc(q)}</span>${seg([...Array(11).keys()].map((v) => [v, String(v)]), (r.th && r.th.s[i]) ?? null, `(v)=>0`).replace(/onclick="\(v\)=>0\((\d+)\)"/g, (m, v) => `onclick="spTh(${i},${v})"`)}</div>`).join("")}
+      <div class="tot"><span>Теория: <b>${num(c.thPts)}</b> / ${sp.wT}</span><span class="muted">${Math.round(c.thPct * 100)}% от максимума</span>
+      ${c.thFilled ? `<button class="b p" onclick="stageTab='pt';${pt.issuedAt ? "" : "spIssueOne();"}render()">${pt.issuedAt ? "К практике →" : "Выдать практическое задание →"}</button>` : ""}</div>
+    </div>`;
+  } else {
+    const late = spLate(a, pt.submittedAt);
+    body = `
+    <div class="ticket" style="margin-top:12px">
+      <div class="tn">Практическое задание</div>
+      <div style="font-size:22px;line-height:1.35">${esc(pt.task || c.parts.task || "— задание не задано: впишите его в форме зачёта —")}</div>
+      <div class="muted" style="margin-top:12px">${pt.issuedAt ? `Выдано в ${fmtTime(pt.issuedAt)}` : "Ещё не выдано"}${sp.deadline ? ` · сдать до ${esc(sp.deadline)}` : ""}${pt.submittedAt ? ` · сдано в ${fmtTime(pt.submittedAt)} (${spLateWord(late)})` : pt.none ? " · не сдано" : ""}</div>
+    </div>
+    <div class="tbar">
+      ${pt.issuedAt ? "" : `<button class="b p" onclick="spIssueOne()">Выдать задание</button>`}
+      ${pt.submittedAt || pt.none ? `<button class="b sm" onclick="spUnsubmit()">Отменить отметку</button>` : `<button class="b p" onclick="spSubmit()" ${pt.issuedAt ? "" : "disabled"}>Сдано сейчас</button>
+        <span class="muted" style="font-size:14px">или время сдачи</span><input type="text" placeholder="16:40" style="width:90px" onchange="spSubmitAt(this.value.trim())">
+        <button class="b sm danger" onclick="spNone()" ${pt.issuedAt ? "" : "disabled"}>Не сдал</button>`}
+    </div>
+    ${pt.none ? `<div class="note">Практическое задание не сдано — практика 0 баллов.</div>` : a.practical ? rPractical(a, r, true) : `<div class="pr">
+      <h3 style="margin:0 0 4px">Оценка практического задания</h3>
+      <div class="muted" style="font-size:13px">От 0 до 20. Практика даёт до ${sp.wP} баллов из 100.</div>
+      <div class="it"><span>Баллы</span>${seg([...Array(21).keys()].map((v) => [v, String(v)]), pt.score ?? null, "spPtScore")}</div>
+    </div>`}`;
+  }
+  $("stage").innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div class="who" style="margin:0">${esc(s.name)}</div>
+      <span class="seg">${tabBtn("th", `Теория${c.thFilled ? " ✓" : ""}`)}${tabBtn("pt", `Практика${c.ptFilled ? " ✓" : pt.issuedAt ? " · в работе" : ""}`)}</span>
+    </div>
+    ${body}
+    <div class="pr" style="background:#fff">
+      <div class="tot" style="border-top:0;margin-top:0;padding-top:0">
+        <span>Итого: <b>${num(c.total)}</b> / 100</span>
+        <span>теория ${num(c.thPts)} из ${sp.wT} + практика ${num(c.ptPts)} из ${sp.wP}</span>
+        <span class="pill ${c.pass ? "ok" : "bad"}">${c.pass ? "условия выполнены" : c.why}</span>
+        <button class="b p" onclick="spApply()" ${c.thFilled && c.ptFilled ? "" : "disabled"} title="${c.thFilled && c.ptFilled ? "" : "Сначала оцените обе части"}">Поставить оценку: ${esc(c.suggest)}</button>
+      </div>
+      ${c.thFilled && c.ptFilled ? "" : `<div class="muted" style="font-size:13px;margin-top:6px">Итоговую оценку можно поставить, когда оценены теория и практика.</div>`}
+    </div>
+    <div style="margin-top:16px">
+      <div class="grades">${gs.map(([v, cl]) => `<button class="b ${cl} ${r.grade === v ? "on" : ""}" onclick="setGrade('${v}')">${v}</button>`).join("")}</div>
+      <label>Примечание</label>
+      <input type="text" id="cmt" value="${esc(r.comment || "")}" oninput="setComment(this.value)">
+      ${r.grade ? `<div style="margin-top:12px"><span class="pill ok">Оценка сохранена: ${esc(r.grade)}</span> <button class="b sm" onclick="nextStudent()">Следующий студент →</button> <button class="b sm" onclick="clearGrade()">Отменить оценку</button></div>` : ""}
+    </div>`;
 }
 const FAIL = ["Не зачтено", "2", "Не явился", "Не допущен"];
 let admitView = false; // режим «Допуск группы»
@@ -463,9 +608,10 @@ function rExam() {
   $("app").innerHTML = `
   <div class="row noprint" style="align-items:center;justify-content:space-between;margin-bottom:12px">
  <div><h2 style="margin:0">${a.retakeOf ? `Пересдача${a.retakeNo > 1 ? " " + a.retakeNo : ""} · ` : ""}${TYPES[a.type]} · ${esc(g ? g.name : a.groupName)} · ${esc(a.code ? a.code + " " + a.discipline : (st ? st.name : a.setName))}</h2>
-    <div class="muted">${a.sem ? a.sem + " семестр · " : ""}${fmtDate(a.date)} · оценено ${done} из ${students.length}${a.noTickets ? " · без билетов" : ` · на подготовку ${a.minutes} мин`}</div></div>
+    <div class="muted">${a.sem ? a.sem + " семестр · " : ""}${fmtDate(a.date)} · оценено ${done} из ${students.length}${a.noTickets ? " · без билетов" : ` · на подготовку ${a.minutes} мин`}${a.split ? ` · теория ${a.split.wT} + практика ${a.split.wP}${a.split.deadline ? `, сдать до ${esc(a.split.deadline)}` : ""}` : ""}</div></div>
     <div style="display:flex;gap:8px">
       <button class="b ${admitView ? "p" : ""}" onclick="admitView=!admitView;render()">Допуск</button>
+      ${a.split ? `<button class="b" onclick="spIssueAll()" title="${a.split.source === "common" ? "Выдать общее задание всем допущенным" : "Выдать задание всем, кто уже вытянул билет"}">Выдать задание всем</button>` : ""}
       <button class="b" onclick="toggleFS()">Во весь экран</button>
       <button class="b p" onclick="finishSession()">Завершить и сформировать протокол</button>
     </div>
@@ -489,6 +635,7 @@ function statusPill(r, a) {
   if (!r) return `<span class="pill">—</span>`;
   if (r.admit === false) return `<span class="pill bad">не допущен</span>`;
   if (r.grade) { const bad = FAIL.includes(r.grade); return `<span class="pill ${bad ? "bad" : "ok"}">${esc(r.grade)}</span>`; }
+  if (a.split) { const sp = spPill(a, r); if (sp && (r.th && r.th.at || r.pt && r.pt.issuedAt)) return sp; }
   if (r.ticketN != null && r.start) return `<span class="pill wait" data-left="${r.studentId}">${leftStr(r, a)}</span>`;
   return `<span class="pill">—</span>`;
 }
@@ -498,7 +645,7 @@ function leftStr(r, a) {
   const m = Math.floor(t / 60), s = Math.floor(t % 60);
   return (neg ? "+" : "") + `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
-function selectStudent(id) { if (shuffling) return; selStudent = id || null; admitView = false; render(); }
+function selectStudent(id) { if (shuffling) return; selStudent = id || null; admitView = false; stageTab = null; render(); }
 
 function rStage() {
   const a = active(); const el = $("stage");
@@ -525,6 +672,7 @@ function rStage() {
     </div>`;
     return;
   }
+  if (a.split) return rStageSplit(a, s, r);
   const gs = gradeSet(a.type);
   el.innerHTML = `
     <div class="row" style="justify-content:space-between;align-items:flex-start">
@@ -584,7 +732,7 @@ function updateTimers() {
     bt.textContent = leftStr(r, a);
     const ms = leftMs(r, a);
     bt.className = "timer" + (ms < 0 ? " over" : ms < 60000 ? " warn" : "");
-    if (ms <= 0 && !r.beeped && !r.grade) { r.beeped = true; save(); beep(); }
+    if (ms <= 0 && !r.beeped && !r.grade && !(r.th && r.th.at)) { r.beeped = true; save(); beep(); }
   }
 }
 function beep() {
@@ -655,7 +803,7 @@ function pauseTimer() { const a = active(); const r = a.results.find((x) => x.st
 function addMin(m) { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); r.extra = (r.extra || 0) + m; r.beeped = false; save(); updateTimers(); }
 function resetTimer() { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); Object.assign(r, { start: Date.now(), extra: 0, pausedAcc: 0, pausedAt: null, beeped: false }); save(); render(); }
 function nextStudent() {
-  const a = active();
+  const a = active(); stageTab = null;
   const nx = a.roster.find((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || (r.admit !== false && !r.grade && (a.noTickets || r.ticketN == null)); });
   selStudent = nx ? nx.id : null; render();
 }
@@ -703,6 +851,24 @@ function rNewSession() {
       <div class="muted" style="font-size:13px;margin:4px 0 0 26px">Техника безопасности, организация рабочего места, последовательность постановки света, время, результат (свет, экспозиция, композиция, выразительность), объяснение. Программа считает баллы и предлагает оценку.</div>
       <div style="margin:6px 0 0 26px;display:flex;gap:8px;align-items:center"><span class="muted" style="font-size:14px">Норматив на практическое задание, мин</span><input type="number" id="fnorm" min="5" max="300" value="${st.practicalNorm || 30}" style="width:90px"></div>
     </div>
+    ${it && !it.tickets.length ? "" : `<div class="note" style="margin-top:12px">
+      <label class="chk" style="margin-top:0"><input type="checkbox" id="fsplit" ${st.split ? "checked" : ""} onchange="$('splitbox').style.display=this.checked?'block':'none'"> Теория и практика в разное время, оценка суммируется</label>
+      <div class="muted" style="font-size:13px;margin:4px 0 0 26px">Например: утром студент тянет билет и отвечает теорию, получает практическое задание, делает его в течение дня и сдаёт позже. Итог — сумма баллов из 100.</div>
+      <div id="splitbox" style="margin:8px 0 0 26px;display:${st.split ? "block" : "none"}">
+        <div class="row" style="gap:12px">
+          <div class="col" style="min-width:140px;max-width:180px"><label>Баллы за теорию</label><input type="number" id="fwt" min="0" max="100" value="${(st.split && st.split.wT) ?? 40}" oninput="$('fwp').value=100-(+this.value||0)"></div>
+          <div class="col" style="min-width:140px;max-width:180px"><label>Баллы за практику</label><input type="number" id="fwp" min="0" max="100" value="${(st.split && st.split.wP) ?? 60}" oninput="$('fwt').value=100-(+this.value||0)"></div>
+          <div class="col" style="min-width:140px;max-width:180px"><label>Сдать практику до</label><input type="text" id="fdl" placeholder="17:00" value="${esc((st.split && st.split.deadline) || "17:00")}"></div>
+        </div>
+        <label>Практическое задание</label>
+        <select id="fsrc" onchange="$('ftaskbox').style.display=this.value==='common'?'block':'none'">
+          <option value="ticket" ${!st.split || st.split.source !== "common" ? "selected" : ""}>последний пункт билета (остальные пункты — теория)</option>
+          <option value="common" ${st.split && st.split.source === "common" ? "selected" : ""}>одно задание для всех (все пункты билета — теория)</option>
+        </select>
+        <div id="ftaskbox" style="display:${st.split && st.split.source === "common" ? "block" : "none"}"><label>Текст задания для всех</label><textarea id="ftask" style="min-height:70px">${esc((st.split && st.split.task) || "")}</textarea></div>
+        <label class="chk"><input type="checkbox" id="fmin50" ${!st.split || st.split.minEach !== false ? "checked" : ""}> По каждой части нужно набрать не меньше 50%</label>
+      </div>
+    </div>`}
     ${needSet ? `<p class="muted">Своих наборов билетов пока нет — выберите аттестацию из программы или <a href="#" onclick="go('sets')">загрузите набор</a>.</p>` : ""}
     <div style="margin-top:18px"><button class="b p" onclick="startSession()" ${!S.groups.length || needSet ? "disabled" : ""}>Начать</button></div>
   </div>`;
@@ -731,6 +897,12 @@ function startSession() {
     minutes: Math.max(1, +($("fmin") || {}).value || 20), noRepeat: $("fnorep") ? $("fnorep").checked : true, allowRedraw: $("fredraw") ? $("fredraw").checked : false,
     roster: g.students.map((x) => ({ id: x.id, name: x.name })), results: [], finished: false,
   });
+  if ($("fsplit") && $("fsplit").checked) {
+    const wT = Math.max(0, Math.min(100, +$("fwt").value || 0));
+    a.split = { wT, wP: 100 - wT, deadline: $("fdl").value.trim(), source: $("fsrc").value, task: $("ftask").value.trim(), minEach: $("fmin50").checked };
+    if (a.split.source === "common" && !a.split.task) { alert("Впишите текст практического задания для всех."); return; }
+  }
+  S.settings.split = a.split ? JSON.parse(JSON.stringify(a.split)) : ($("fsplit") ? null : S.settings.split);
   if ($("fprac").checked) a.practical = { norm: Math.max(1, +$("fnorm").value || 30) };
   S.settings.practical = !!a.practical; S.settings.practicalNorm = Math.max(1, +$("fnorm").value || 30);
   S.settings.teacher = a.teacher; if (!it || it.tickets.length) S.settings.minutes = a.minutes;
@@ -739,6 +911,11 @@ function startSession() {
 }
 function finishSession() {
   const a = active();
+  if (a.split) {
+    const pend = a.roster.map((s) => resOf(a, s.id)).filter((r) => r && !r.grade && r.admit !== false && (r.th && r.th.at || r.pt && (r.pt.submittedAt || r.pt.none)));
+    if (pend.length && confirm(`У ${pend.length} чел. есть баллы, но итоговая оценка не поставлена. Поставить рекомендованную по сумме баллов? (Несданная практика считается как 0.)`))
+      pend.forEach((r) => { r.grade = spCalc(a, r).suggest; r.gradedAt = Date.now(); });
+  }
   const left = a.roster.filter((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || !r.grade; }).length;
   if (left && !confirm(`Без оценки: ${left} чел. Они попадут в протокол как «Не явился». Завершить?`)) return;
   a.roster.forEach((s) => { let r = a.results.find((x) => x.studentId === s.id); if (!r) { r = { studentId: s.id, name: s.name, ticketN: null }; a.results.push(r); } if (r.admit === false) r.grade = "Не допущен"; else if (!r.grade) r.grade = "Не явился"; });
@@ -755,27 +932,48 @@ function protoData(a) {
     let g = a.type === "zach" ? (r.grade || "") : (gradeWord[r.grade] || r.grade || "");
     if (a.type === "pm" && ["5", "4", "3"].includes(r.grade)) g += " — ВД освоен";
     if (a.type === "pm" && r.grade === "2") g += " — ВД не освоен";
-    const pc = prLine(a, r);
+    const pc = a.split ? null : prLine(a, r);
     if (pc && r.grade && r.grade !== "Не явился") g += ` (${num(pc.total)} б.)`;
+    if (a.split && r.grade && !["Не явился", "Не допущен"].includes(r.grade) && (r.th || r.pt || r.pr)) g += ` (${num(spCalc(a, r).total)} б.)`;
     let cm = r.comment || "";
     if (a.finished && FAIL.includes(r.grade)) cm = (cm ? cm + "; " : "") + (retakeOf(a.id) ? "направлен на пересдачу" : "на пересдачу");
     return { n: i + 1, name: s.name, ticket: tk, time: fmtTime(r.start), grade: g, comment: cm };
   });
+  const tables = [];
+  if (a.split) {
+    const sp = a.split;
+    tables.push({
+      title: `Теория и практика (теория до ${sp.wT} баллов, практика до ${sp.wP}${sp.deadline ? `, срок сдачи практики ${sp.deadline}` : ""})`,
+      head: ["№", "Фамилия, имя", "Билет", "Теория", `Баллы /${sp.wT}`, "Задание выдано", "Сдано", `Баллы /${sp.wP}`, "Итого /100"],
+      rows: a.roster.map((s, i) => {
+        const r = a.results.find((x) => x.studentId === s.id) || {};
+        if (r.grade === "Не явился" || r.grade === "Не допущен" || (!r.th && !r.pt && r.ticketN == null)) return [String(i + 1), s.name, "—", "", "", "", "", "", r.grade === "Не допущен" ? "не допущен" : r.grade === "Не явился" ? "не явился" : "—"];
+        const c = spCalc(a, r); const pt = r.pt || {};
+        const thS = c.parts.theory.map((_, j) => (r.th && r.th.s[j] != null ? r.th.s[j] : "—")).join(" + ");
+        return [String(i + 1), s.name, r.ticketN != null ? String(r.ticketN) : "—", thS, num(c.thPts), fmtTime(pt.issuedAt) || "—",
+          pt.none ? "не сдано" : pt.submittedAt ? `${fmtTime(pt.submittedAt)}${spLate(a, pt.submittedAt) ? ` (+${spLate(a, pt.submittedAt)} мин)` : ""}` : "—", num(c.ptPts), num(c.total)];
+      }),
+      note: [`Теория: каждый вопрос от 0 до 10. Практика: ${a.practical ? "оценочный лист на 100 баллов (см. ниже)" : "от 0 до 20"}, пересчитана в баллы части. Итог — сумма.`,
+        `Зачтено: от 60 баллов из 100${sp.minEach ? ", при этом по теории и по практике не меньше 50%" : ""}${a.practical ? ", результат практики не меньше 25 из 50, нет нарушений техники безопасности" : ""}.`],
+    });
+  }
   let practical = null;
   if (a.practical) {
     const tbw = { ok: "соблюдена", warn: "замечание", stop: "нарушение" };
     practical = {
-      title: `Практическая часть: баллы по критериям (норматив времени ${a.practical.norm} мин)`,
-      head: ["№", "Фамилия, имя", "ТБ", "А /15", "Б /20", "Время, мин", "В /10", "Г /50", "Д /5", "Итого /100"],
+      title: a.split ? `Практическое задание: оценочный лист (сдача в срок до ${a.split.deadline || "—"})` : `Практическая часть: баллы по критериям (норматив времени ${a.practical.norm} мин)`,
+      head: ["№", "Фамилия, имя", "ТБ", "А /15", "Б /20", a.split ? "На задание, мин" : "Время, мин", "В /10", "Г /50", "Д /5", "Итого /100"],
       rows: a.roster.map((s, i) => {
         const r = a.results.find((x) => x.studentId === s.id) || {};
         const c = prLine(a, r);
         if (!c || r.grade === "Не явился" || r.grade === "Не допущен") return [String(i + 1), s.name, "—", "", "", "", "", "", "", r.grade === "Не явился" ? "не явился" : r.grade === "Не допущен" ? "не допущен" : "—"];
-        return [String(i + 1), s.name, tbw[r.pr.tb] || "—", num(c.A), num(c.B), c.mins == null ? "—" : String(c.mins), String(c.mins == null ? 0 : prTimePts(c.mins, c.norm)), num(c.G), String(c.D), num(c.total)];
+        if (r.pt && r.pt.none) return [String(i + 1), s.name, "—", "", "", "", "", "", "", "не сдано"];
+        return [String(i + 1), s.name, tbw[r.pr.tb] || "—", num(c.A), num(c.B), c.mins == null ? "—" : String(c.mins), num(c.V), num(c.G), String(c.D), num(c.total)];
       }),
       note: ["А — организация рабочего места; Б — последовательность постановки света; В — время; Г — результат: соответствие заданию, свет, экспозиция, композиция, выразительность (по 10); Д — объяснение решений.",
-        "Зачтено: от 60 баллов, при этом блок Г не меньше 25 из 50 и нет неустранённых нарушений техники безопасности."],
+        a.split ? "В — сдача в срок: в срок 10, опоздание до 30 мин 6, до 60 мин 3, больше 0." : "Зачтено: от 60 баллов, при этом блок Г не меньше 25 из 50 и нет неустранённых нарушений техники безопасности."],
     };
+    tables.push(practical);
   }
   const gs = a.roster.map((s) => (a.results.find((x) => x.studentId === s.id) || {}).grade);
   const cnt = (v) => gs.filter((x) => x === v).length;
@@ -803,7 +1001,7 @@ function protoData(a) {
   const fileName = (a.retakeOf ? "Пересдача_" : "") + (a.code ? `Протокол_${a.groupName}_${a.code}_${a.sem}сем_${fmtDate(a.date)}.docx` : `Протокол_${a.groupName}_${a.setName}_${fmtDate(a.date)}.docx`).replace(/\s+/g, "_");
   if (a.retakeOf) { const o = S.sessions.find((x) => x.id === a.retakeOf); info = (info ? info + "    " : "") + `Пересдача${a.retakeNo > 1 ? " № " + a.retakeNo : ""}${o ? ` (первичная аттестация ${fmtDate(o.date)})` : ""}`; }
   return { college: S.settings.college, title: TITLES[a.type] + (a.retakeOf ? " (ПЕРЕСДАЧА)" : ""), discipline: a.discipline, group: a.groupName, set: a.setName, date: fmtDate(a.date),
-    teacher: a.teacher, commission: a.commission, subject, info, rows, summary, fileName, practical };
+    teacher: a.teacher, commission: a.commission, subject, info, rows, summary, fileName, tables };
 }
 function rProto() {
   const a = S.sessions.find((x) => x.id === protoId); if (!a) return go("history");
@@ -828,10 +1026,10 @@ function rProto() {
     <table class="tbl" style="margin:12px 0"><tr><th>№</th><th>Фамилия, имя</th><th>№ билета</th><th>Время</th><th>Оценка</th><th>Примечание</th></tr>
     ${p.rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.name)}</td><td>${esc(r.ticket)}</td><td>${r.time}</td><td><b>${esc(r.grade)}</b></td><td>${esc(r.comment)}</td></tr>`).join("")}</table>
     ${p.summary.map((s) => `<p>${esc(s)}</p>`).join("")}
-    ${p.practical ? `<p style="margin-top:18px;font-weight:600">${esc(p.practical.title)}</p>
-    <table class="tbl" style="margin:8px 0;font-size:14px"><tr>${p.practical.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>
-    ${p.practical.rows.map((r) => `<tr>${r.map((v, j) => `<td>${j === 9 ? `<b>${esc(v)}</b>` : esc(v)}</td>`).join("")}</tr>`).join("")}</table>
-    ${p.practical.note.map((s) => `<p class="muted" style="font-size:13px">${esc(s)}</p>`).join("")}` : ""}
+    ${p.tables.map((t) => `<p style="margin-top:18px;font-weight:600">${esc(t.title)}</p>
+    <table class="tbl" style="margin:8px 0;font-size:14px"><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>
+    ${t.rows.map((r) => `<tr>${r.map((v, j) => `<td>${j === t.head.length - 1 ? `<b>${esc(v)}</b>` : esc(v)}</td>`).join("")}</tr>`).join("")}</table>
+    ${t.note.map((s) => `<p class="muted" style="font-size:13px">${esc(s)}</p>`).join("")}`).join("")}
     <p style="margin-top:28px">Преподаватель: ____________________ / ${esc(p.teacher)} /</p>
     ${p.commission ? `<p>Члены комиссии: ____________________</p>` : ""}
   </div>`;
@@ -852,7 +1050,7 @@ function makeRetake(id) {
   if (d === null) return;
   const m = d.trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   const date = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : today();
-  const keys = ["type", "catalogId", "code", "sem", "course", "group", "note", "setId", "setName", "discipline", "ticketsSnapshot", "noTickets", "groupId", "groupName", "teacher", "commission", "minutes", "noRepeat", "allowRedraw", "practical"];
+  const keys = ["type", "catalogId", "code", "sem", "course", "group", "note", "setId", "setName", "discipline", "ticketsSnapshot", "noTickets", "groupId", "groupName", "teacher", "commission", "minutes", "noRepeat", "allowRedraw", "practical", "split"];
   const a = { id: uid(), date, retakeOf: o.id, retakeNo: (o.retakeNo || 0) + 1, roster: fl.map((s) => ({ id: s.id, name: s.name })), results: [], finished: false };
   keys.forEach((k) => { if (o[k] !== undefined) a[k] = JSON.parse(JSON.stringify(o[k])); });
   S.sessions.push(a); S.activeId = a.id; selStudent = null; admitView = false; save(); go("exam");

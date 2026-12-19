@@ -365,20 +365,21 @@ type ProtoRow struct {
 	Comment string `json:"comment"`
 }
 type Proto struct {
-	College    string     `json:"college"`
-	Title      string     `json:"title"`
-	Discipline string     `json:"discipline"`
-	Group      string     `json:"group"`
-	Set        string     `json:"set"`
-	Date       string     `json:"date"`
-	Teacher    string     `json:"teacher"`
-	Commission string     `json:"commission"`
-	Subject    string     `json:"subject"` // строка «по МДК …» / «по практике …»; если пусто — «по дисциплине «…»»
-	Info       string     `json:"info"`    // строка «Группа … семестр …»; если пусто — группа и набор билетов
-	Rows       []ProtoRow `json:"rows"`
-	Summary    []string   `json:"summary"`
-	FileName   string     `json:"fileName"`
-	Practical  *PracTable `json:"practical"`
+	College    string      `json:"college"`
+	Title      string      `json:"title"`
+	Discipline string      `json:"discipline"`
+	Group      string      `json:"group"`
+	Set        string      `json:"set"`
+	Date       string      `json:"date"`
+	Teacher    string      `json:"teacher"`
+	Commission string      `json:"commission"`
+	Subject    string      `json:"subject"` // строка «по МДК …» / «по практике …»; если пусто — «по дисциплине «…»»
+	Info       string      `json:"info"`    // строка «Группа … семестр …»; если пусто — группа и набор билетов
+	Rows       []ProtoRow  `json:"rows"`
+	Summary    []string    `json:"summary"`
+	FileName   string      `json:"fileName"`
+	Practical  *PracTable  `json:"practical"` // прежний формат (одна таблица)
+	Tables     []PracTable `json:"tables"`    // дополнительные таблицы под протоколом
 }
 
 // PracTable — таблица баллов практической части (оценочный лист по критериям).
@@ -470,14 +471,28 @@ func handleProtocol(w http.ResponseWriter, r *http.Request) {
 	for _, s := range p.Summary {
 		body.WriteString(para(s, false, 24, ""))
 	}
-	if pt := p.Practical; pt != nil && len(pt.Head) > 0 {
+	tables := p.Tables
+	if p.Practical != nil {
+		tables = append(tables, *p.Practical)
+	}
+	for _, pt := range tables {
+		if len(pt.Head) == 0 {
+			continue
+		}
 		body.WriteString(para("", false, 24, ""))
 		body.WriteString(para(pt.Title, true, 24, ""))
-		pw := []int{400, 2455, 1000, 700, 700, 800, 700, 800, 600, 900}
-		if len(pw) != len(pt.Head) {
-			pw = make([]int, len(pt.Head))
+		// № — узкий, ФИО — широкий, остальные поровну
+		pw := make([]int, len(pt.Head))
+		rest := 9855
+		if len(pw) > 2 {
+			pw[0], pw[1] = 400, 2300
+			rest -= 2700
+			for i := 2; i < len(pw); i++ {
+				pw[i] = rest / (len(pw) - 2)
+			}
+		} else {
 			for i := range pw {
-				pw[i] = 9855 / len(pt.Head)
+				pw[i] = rest / len(pw)
 			}
 		}
 		body.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="9855" w:type="dxa"/><w:tblBorders>`)
