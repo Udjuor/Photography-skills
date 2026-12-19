@@ -81,6 +81,18 @@ button.gabs{background:#8a847b;color:#fff;border:0}
 .sems button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .grp{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 4px}
 .note{background:#fdf5f0;border:1px solid #e8c9b9;border-radius:10px;padding:10px 14px;font-size:15px}
+.seg{display:inline-flex;gap:4px;flex-wrap:wrap}
+.seg button{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;padding:4px 10px;border-radius:7px;cursor:pointer;min-width:34px}
+.seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg button.on.bad{background:var(--bad);border-color:var(--bad)}
+.pr{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:18px;background:var(--soft)}
+.pr h4{margin:14px 0 6px;font-size:15px;display:flex;justify-content:space-between}
+.pr h4:first-of-type{margin-top:4px}
+.pr .it{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.pr .it:last-child{border-bottom:0}
+.pr .it > .seg{flex-shrink:0;flex-wrap:nowrap}
+.pr .tot{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:2px solid var(--ink);font-size:16px}
+.pr .tot b{font-size:26px}
 .proto h1{font-size:20px;text-align:center;margin:4px 0}
 .proto p{margin:4px 0}
 @media print{
@@ -129,6 +141,154 @@ function gradeSet(type) {
   return type === "zach"
     ? [["Зачтено", "gz"], ["Не зачтено", "gn"], ["Не явился", "gabs"]]
     : [["5", "g5"], ["4", "g4"], ["3", "g3"], ["2", "g2"], ["Не явился", "gabs"]];
+}
+// ===== практическая часть: оценочный лист по критериям (100 баллов) =====
+const PR_A = [
+  ["Проверка техники: аккумулятор, карта памяти, синхронизатор, лампы", [0, 1, 3]],
+  ["Настройка камеры: режим M, RAW, базовое ISO, баланс белого, формат кадра", [0, 1, 2, 3]],
+  ["Расстановка оборудования: фон, стойки, свет, место модели, свободный проход", [0, 1, 3]],
+  ["Безопасность: кабели уложены, стойки устойчивы, мешки с песком", [0, 1, 3]],
+  ["Порядок после работы: приборы выключены, светоформы сняты, кабели смотаны", [0, 1, 3]],
+];
+const PR_B = [
+  ["Определил задачу по билету: схема, характер света, настроение", 2],
+  ["Убрал или учёл общий и случайный свет", 2],
+  ["Рисующий свет первым, оценил рисунок теней", 4],
+  ["Заполняющий свет (отражатель), соотношение с рисующим", 3],
+  ["Контровой и (или) фоновый свет, если нужен по задаче", 3],
+  ["Замер или тестовый кадр, гистограмма, пересветы", 3],
+  ["Исправил свет по тестовому кадру", 3],
+];
+const PR_G = ["Соответствие заданию", "Свет", "Экспозиция и техническое качество", "Композиция", "Выразительность"];
+const PR_D = [[0, "не объясняет"], [3, "основное, путается"], [5, "всё, с терминами"]];
+function prTimePts(mins, norm) {
+  if (mins == null) return null;
+  const over = mins - norm;
+  return over <= 0 ? 10 : over <= 5 ? 6 : over <= 10 ? 3 : 0;
+}
+function prMins(pr) {
+  if (pr.minsManual != null) return pr.minsManual;
+  if (!pr.t0 || !pr.t1) return null;
+  return Math.ceil((pr.t1 - pr.t0) / 60000);
+}
+function prCalc(pr, a) {
+  const norm = (a.practical && a.practical.norm) || 30;
+  const A0 = pr.a.reduce((s, v) => s + (v || 0), 0);
+  const A = Math.max(0, A0 - (pr.tb === "warn" ? 5 : 0));
+  const B = PR_B.reduce((s, [, pts], i) => s + (pr.b[i] ? (pr.allAtOnce && i >= 2 && i <= 4 ? pts / 2 : pts) : 0), 0);
+  const mins = prMins(pr);
+  const V = prTimePts(mins, norm) || 0;
+  const expr = pr.g2 != null && pr.g[4] != null ? (pr.g[4] + pr.g2) / 2 : pr.g[4];
+  const gv = pr.g.slice(0, 4).concat([expr]);
+  const G = gv.reduce((s, v) => s + (v || 0), 0);
+  const D = pr.d || 0;
+  const total = A + B + V + G + D;
+  const missing = [];
+  if (!pr.tb) missing.push("техника безопасности");
+  if (pr.a.some((v) => v == null)) missing.push("блок А");
+  if (mins == null) missing.push("время");
+  if (pr.g.some((v) => v == null)) missing.push("результат");
+  if (pr.d == null) missing.push("объяснение");
+  const pass = pr.tb !== "stop" && total >= 60 && G >= 25;
+  let suggest;
+  if (a.type === "zach") suggest = pass ? "Зачтено" : "Не зачтено";
+  else suggest = !pass ? "2" : total >= 85 ? "5" : total >= 70 ? "4" : "3";
+  return { A, B, V, G, D, total, mins, norm, pass, suggest, missing, expr };
+}
+const num = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
+function prOf(r) {
+  if (!r.pr) r.pr = { tb: null, a: PR_A.map(() => null), b: PR_B.map(() => false), allAtOnce: false, t0: r.start || null, t1: null, minsManual: null, g: PR_G.map(() => null), g2: null, d: null };
+  return r.pr;
+}
+function prRes() {
+  const a = active(); let r = a.results.find((x) => x.studentId === selStudent);
+  if (!r) { const s = a.roster.find((x) => x.id === selStudent); r = { studentId: selStudent, name: s.name, ticketN: null }; a.results.push(r); }
+  return r;
+}
+function prSet(path, val) {
+  const pr = prOf(prRes());
+  const k = path.split(".");
+  if (k.length === 2) pr[k[0]][+k[1]] = val; else pr[k[0]] = val;
+  save(); render();
+}
+function prToggleB(i) { const pr = prOf(prRes()); pr.b[i] = !pr.b[i]; save(); render(); }
+function prStart() { const pr = prOf(prRes()); pr.t0 = Date.now(); pr.t1 = null; pr.minsManual = null; save(); render(); }
+function prStop() { const pr = prOf(prRes()); if (!pr.t0) pr.t0 = Date.now(); pr.t1 = Date.now(); pr.minsManual = null; save(); render(); }
+function prMinsInput(v) { const pr = prOf(prRes()); pr.minsManual = v === "" ? null : Math.max(0, +v); save(); render(); }
+function prApply() { const a = active(); const r = prRes(); const c = prCalc(prOf(r), a); r.grade = c.suggest; r.gradedAt = Date.now(); save(); render(); }
+function prElapsed(pr) { if (!pr.t0) return "—"; const ms = (pr.t1 || Date.now()) - pr.t0; const t = Math.floor(ms / 1000); return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; }
+function seg(opts, cur, fn, badVal) {
+  return `<span class="seg">${opts.map(([v, t]) => `<button class="${cur === v ? "on" : ""} ${badVal != null && v === badVal ? "bad" : ""}" onclick="${fn}(${JSON.stringify(v).replace(/"/g, "&quot;")})">${t}</button>`).join("")}</span>`;
+}
+function rPractical(a, r) {
+  const pr = prOf(r); const c = prCalc(pr, a);
+  const aw = (v) => v === 0 ? "нет" : v === 3 ? "да" : String(v);
+  return `<div class="pr">
+    <h3 style="margin:0 0 4px">Практическая часть — оценочный лист</h3>
+    <div class="muted" style="font-size:13px">Сумма 100 баллов. Зачтено: от 60 баллов, результат (блок Г) от 25 из 50, нет неустранённых нарушений ТБ.</div>
+    <h4><span>Допуск: техника безопасности</span></h4>
+    <div class="it"><span>Грубое нарушение: стойка без растяжки, кабель через проход, замена лампы на включённом приборе, свет в глаза модели вплотную</span>
+      ${seg([["ok", "соблюдена"], ["warn", "замечание (−5 из А)"], ["stop", "повторное — стоп"]], pr.tb, "prTB", "stop")}</div>
+    <h4><span>А. Организация рабочего места</span><span>${num(c.A)} / 15</span></h4>
+    ${PR_A.map(([t, opts], i) => `<div class="it"><span>${esc(t)}</span>${seg(opts.map((v) => [v, aw(v)]), pr.a[i], `prA${i}`)}</div>`).join("")}
+    <h4><span>Б. Последовательность постановки света</span><span>${num(c.B)} / 20</span></h4>
+    ${PR_B.map(([t, pts], i) => `<div class="it"><label style="margin:0;color:var(--ink);font-size:14px;display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" ${pr.b[i] ? "checked" : ""} onchange="prToggleB(${i})"> ${i + 1}. ${esc(t)}</label><span class="muted">${pts} б.</span></div>`).join("")}
+    <div class="it"><label style="margin:0;color:var(--ink);font-size:14px;display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" ${pr.allAtOnce ? "checked" : ""} onchange="prSet('allAtOnce',this.checked)"> Поставил все источники сразу и «крутил всё подряд» — шаги 3–5 наполовину</label></div>
+    <h4><span>В. Время (норматив ${c.norm} мин)</span><span>${c.mins == null ? "—" : prTimePts(c.mins, c.norm)} / 10</span></h4>
+    <div class="it"><span>Секундомер задания: <b style="font-variant-numeric:tabular-nums" id="prclock">${prElapsed(pr)}</b>${pr.t1 ? " · остановлен" : pr.t0 ? " · идёт" : ""}</span>
+      <span style="display:flex;gap:6px;align-items:center">
+        <button class="b sm" onclick="prStart()">${pr.t0 ? "Заново" : "Старт задания"}</button>
+        <button class="b sm p" onclick="prStop()" ${pr.t0 && !pr.t1 ? "" : "disabled"}>Кадр сдан</button>
+        <input type="number" min="0" max="300" style="width:80px" placeholder="мин" value="${c.mins ?? ""}" onchange="prMinsInput(this.value)" title="Минуты можно вписать вручную">
+      </span></div>
+    <h4><span>Г. Результат (кадр)</span><span>${num(c.G)} / 50</span></h4>
+    ${PR_G.map((t, i) => `<div class="it"><span>${esc(t)}${i === 4 ? `<div class="muted" style="font-size:12px">2-й экзаменатор (необязательно): ${seg([[null, "—"], ...[...Array(11).keys()].map((v) => [v, String(v)])], pr.g2, "prG2")}</div>` : ""}</span>${seg([...Array(11).keys()].map((v) => [v, String(v)]), pr.g[i], `prG${i}`)}</div>`).join("")}
+    ${pr.g2 != null && pr.g[4] != null ? `<div class="muted" style="font-size:13px">Выразительность — среднее двух экзаменаторов: ${num(c.expr)}${Math.abs(pr.g[4] - pr.g2) > 3 ? " · разница больше 3 баллов — обсудите кадр и поставьте балл вместе" : ""}</div>` : ""}
+    <h4><span>Д. Объяснение своих решений</span><span>${pr.d ?? "—"} / 5</span></h4>
+    <div class="it"><span>Почему рисующий здесь? Какое соотношение и почему? Что изменил бы за 10 минут?</span>${seg(PR_D.map(([v, t]) => [v, `${v} — ${t}`]), pr.d, "prD")}</div>
+    <div class="tot">
+      <span>Итого: <b>${num(c.total)}</b> / 100</span>
+      <span>А ${num(c.A)} · Б ${num(c.B)} · В ${c.mins == null ? 0 : prTimePts(c.mins, c.norm)} · Г ${num(c.G)} · Д ${c.D}</span>
+      <span class="pill ${c.pass ? "ok" : "bad"}">${pr.tb === "stop" ? "нарушение ТБ — задание прекращено" : c.pass ? "условия зачёта выполнены" : c.total < 60 ? "меньше 60 баллов" : "результат меньше 25 из 50"}</span>
+      <button class="b p" onclick="prApply()">Поставить оценку: ${esc(c.suggest)}</button>
+    </div>
+    ${c.missing.length ? `<div class="muted" style="font-size:13px;margin-top:6px">Не заполнено: ${c.missing.join(", ")} (считается как 0).</div>` : ""}
+  </div>`;
+}
+function prTB(v) { prSet("tb", v); }
+function prD(v) { prSet("d", v); }
+function prG2(v) { prSet("g2", v); }
+PR_A.forEach((_, i) => { window["prA" + i] = (v) => prSet("a." + i, v); });
+PR_G.forEach((_, i) => { window["prG" + i] = (v) => prSet("g." + i, v); });
+function prLine(a, r) {
+  if (!a.practical || !r || !r.pr) return null;
+  const c = prCalc(r.pr, a);
+  return c;
+}
+const FAIL = ["Не зачтено", "2", "Не явился", "Не допущен"];
+let admitView = false; // режим «Допуск группы»
+function resOf(a, sid, create) {
+  let r = a.results.find((x) => x.studentId === sid);
+  if (!r && create) { const s = a.roster.find((x) => x.id === sid); r = { studentId: sid, name: s.name, ticketN: null }; a.results.push(r); }
+  return r;
+}
+function setAdmit(sid, ok) {
+  const a = active(); const r = resOf(a, sid, true);
+  r.admit = ok;
+  if (!ok) { r.grade = "Не допущен"; r.gradedAt = Date.now(); }
+  else if (r.grade === "Не допущен") r.grade = null;
+  save(); render();
+}
+function admitAll() { const a = active(); a.roster.forEach((s) => { const r = resOf(a, s.id, true); r.admit = true; if (r.grade === "Не допущен") r.grade = null; }); save(); render(); }
+function rAdmit(a) {
+  const n = a.roster.filter((s) => (resOf(a, s.id) || {}).admit === false).length;
+  $("stage").innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Допуск к ${a.type === "zach" ? "зачёту" : "аттестации"}</h3>
+    <div><button class="b sm" onclick="admitAll()">Допустить всех</button> <button class="b sm p" onclick="admitView=false;render()">Готово</button></div></div>
+    <p class="muted">По умолчанию все допущены. Не допущенным билет не выдаётся, в протоколе — «Не допущен», они попадают в список на пересдачу. Не допущено: ${n}.</p>
+    <table class="tbl">${a.roster.map((s, i) => { const r = resOf(a, s.id) || {}; const ok = r.admit !== false;
+      return `<tr><td style="width:40px">${i + 1}</td><td>${esc(s.name)}</td><td style="text-align:right"><span class="seg"><button class="${ok ? "on" : ""}" onclick="setAdmit('${s.id}',true)">Допущен</button><button class="${ok ? "" : "on bad"}" onclick="setAdmit('${s.id}',false)">Не допущен</button></span></td></tr>`; }).join("")}</table>
+    <p class="muted" style="font-size:13px">Причину недопуска (например, «не сданы практические работы») можно вписать, выбрав студента в списке слева.</p>`;
 }
 const gradeWord = { "5": "5 (отлично)", "4": "4 (хорошо)", "3": "3 (удовлетворительно)", "2": "2 (неудовлетворительно)" };
 
@@ -302,9 +462,10 @@ function rExam() {
   const done = a.results.filter((r) => r.grade).length;
   $("app").innerHTML = `
   <div class="row noprint" style="align-items:center;justify-content:space-between;margin-bottom:12px">
-    <div><h2 style="margin:0">${TYPES[a.type]} · ${esc(g ? g.name : a.groupName)} · ${esc(a.code ? a.code + " " + a.discipline : (st ? st.name : a.setName))}</h2>
+ <div><h2 style="margin:0">${a.retakeOf ? `Пересдача${a.retakeNo > 1 ? " " + a.retakeNo : ""} · ` : ""}${TYPES[a.type]} · ${esc(g ? g.name : a.groupName)} · ${esc(a.code ? a.code + " " + a.discipline : (st ? st.name : a.setName))}</h2>
     <div class="muted">${a.sem ? a.sem + " семестр · " : ""}${fmtDate(a.date)} · оценено ${done} из ${students.length}${a.noTickets ? " · без билетов" : ` · на подготовку ${a.minutes} мин`}</div></div>
     <div style="display:flex;gap:8px">
+      <button class="b ${admitView ? "p" : ""}" onclick="admitView=!admitView;render()">Допуск</button>
       <button class="b" onclick="toggleFS()">Во весь экран</button>
       <button class="b p" onclick="finishSession()">Завершить и сформировать протокол</button>
     </div>
@@ -326,7 +487,8 @@ function rExam() {
 }
 function statusPill(r, a) {
   if (!r) return `<span class="pill">—</span>`;
-  if (r.grade) { const bad = ["Не зачтено", "2", "Не явился"].includes(r.grade); return `<span class="pill ${bad ? "bad" : "ok"}">${esc(r.grade)}</span>`; }
+  if (r.admit === false) return `<span class="pill bad">не допущен</span>`;
+  if (r.grade) { const bad = FAIL.includes(r.grade); return `<span class="pill ${bad ? "bad" : "ok"}">${esc(r.grade)}</span>`; }
   if (r.ticketN != null && r.start) return `<span class="pill wait" data-left="${r.studentId}">${leftStr(r, a)}</span>`;
   return `<span class="pill">—</span>`;
 }
@@ -336,13 +498,21 @@ function leftStr(r, a) {
   const m = Math.floor(t / 60), s = Math.floor(t % 60);
   return (neg ? "+" : "") + `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
-function selectStudent(id) { if (shuffling) return; selStudent = id || null; render(); }
+function selectStudent(id) { if (shuffling) return; selStudent = id || null; admitView = false; render(); }
 
 function rStage() {
   const a = active(); const el = $("stage");
+  if (admitView) return rAdmit(a);
   if (!selStudent) { el.innerHTML = `<div class="center"><div class="muted" style="font-size:20px">Преподаватель выбирает студента из списка</div></div>`; return; }
   const s = a.roster.find((x) => x.id === selStudent);
   const r = a.results.find((x) => x.studentId === selStudent);
+  if (r && r.admit === false) {
+    el.innerHTML = `<div class="center"><div class="who">${esc(s.name)}</div>
+      <span class="pill bad" style="font-size:18px;padding:6px 16px">Не допущен</span>
+      <div style="width:100%;max-width:520px"><label>Причина (примечание в протоколе)</label><input type="text" value="${esc(r.comment || "")}" oninput="setCommentNT(this.value)"></div>
+      <div><button class="b" onclick="setAdmit('${s.id}',true)">Допустить</button> <button class="b sm" onclick="nextStudent()">Следующий студент →</button></div></div>`;
+    return;
+  }
   if (a.noTickets) return rStageNoTickets(a, s, r);
   if (!r || r.ticketN == null) {
     const left = availableTickets(a).length;
@@ -351,7 +521,7 @@ function rStage() {
       <div class="muted">Осталось билетов в колоде: ${left}</div>
       <div id="shuf" class="shuffle" style="visibility:hidden">00</div>
       <button class="big-draw" id="drawbtn" onclick="draw()">Тянуть билет</button>
-      <div><button class="b sm" onclick="markAbsent()">Отметить неявку</button></div>
+      <div><button class="b sm" onclick="markAbsent()">Отметить неявку</button> <button class="b sm danger" onclick="setAdmit('${s.id}',false)">Не допущен</button></div>
     </div>`;
     return;
   }
@@ -373,6 +543,7 @@ function rStage() {
       <ol>${r.ticketQ.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>
     </div>
     ${a.allowRedraw && !r.grade ? `<div style="margin-top:10px"><button class="b sm" onclick="redraw()">Перетянуть билет</button></div>` : ""}
+    ${a.practical ? rPractical(a, r) : ""}
     <div style="margin-top:20px">
       <h3>Оценка</h3>
       <div class="grades">${gs.map(([v, c]) => `<button class="b ${c} ${r.grade === v ? "on" : ""}" onclick="setGrade('${v}')">${v}</button>`).join("")}</div>
@@ -387,8 +558,10 @@ function rStageNoTickets(a, s, r) {
   $("stage").innerHTML = `
     <div class="who">${esc(s.name)}</div>
     ${a.note ? `<div class="note" style="margin:8px 0 16px">${esc(a.note)}</div>` : ""}
+    ${a.practical ? rPractical(a, r || prRes()) + `<div style="height:16px"></div>` : ""}
     <h3>Оценка</h3>
     <div class="grades">${gs.map(([v, c]) => `<button class="b ${c} ${r && r.grade === v ? "on" : ""}" onclick="setGradeNT('${v}')">${v}</button>`).join("")}</div>
+    <div style="margin-top:8px"><button class="b sm danger" onclick="setAdmit('${s.id}',false)">Не допущен</button></div>
     <label>Примечание (что показал, замечания)</label>
     <input type="text" id="cmt" value="${esc((r && r.comment) || "")}" oninput="setCommentNT(this.value)">
     ${r && r.grade ? `<div style="margin-top:12px"><span class="pill ok">Оценка сохранена: ${esc(r.grade)}</span> <button class="b sm" onclick="nextStudent()">Следующий студент →</button> <button class="b sm" onclick="clearGrade()">Отменить оценку</button></div>` : ""}`;
@@ -402,6 +575,8 @@ function setGradeNT(v) { const r = resNT(); r.grade = v; r.gradedAt = Date.now()
 function setCommentNT(v) { resNT().comment = v; save(); }
 function updateTimers() {
   const a = active(); if (!a) return;
+  const pc = $("prclock");
+  if (pc && selStudent) { const r = a.results.find((x) => x.studentId === selStudent); if (r && r.pr) pc.textContent = prElapsed(r.pr); }
   document.querySelectorAll("[data-left]").forEach((el) => { const r = a.results.find((x) => x.studentId === el.dataset.left); if (r && !r.grade) el.textContent = leftStr(r, a); });
   const bt = $("bigtimer");
   if (bt && selStudent) {
@@ -481,7 +656,7 @@ function addMin(m) { const a = active(); const r = a.results.find((x) => x.stude
 function resetTimer() { const a = active(); const r = a.results.find((x) => x.studentId === selStudent); Object.assign(r, { start: Date.now(), extra: 0, pausedAcc: 0, pausedAt: null, beeped: false }); save(); render(); }
 function nextStudent() {
   const a = active();
-  const nx = a.roster.find((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || (!r.grade && (a.noTickets || r.ticketN == null)); });
+  const nx = a.roster.find((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || (r.admit !== false && !r.grade && (a.noTickets || r.ticketN == null)); });
   selStudent = nx ? nx.id : null; render();
 }
 function toggleFS() {
@@ -523,6 +698,11 @@ function rNewSession() {
     </div>
     <label class="chk"><input type="checkbox" id="fnorep" checked> Билеты не повторяются, пока колода не закончится</label>
     <label class="chk"><input type="checkbox" id="fredraw" checked> Разрешить перетягивать билет (фиксируется в протоколе)</label>`}
+    <div class="note" style="margin-top:16px">
+      <label class="chk" style="margin-top:0"><input type="checkbox" id="fprac" ${st.practical ? "checked" : ""}> Практическая часть: оценочный лист по критериям (100 баллов)</label>
+      <div class="muted" style="font-size:13px;margin:4px 0 0 26px">Техника безопасности, организация рабочего места, последовательность постановки света, время, результат (свет, экспозиция, композиция, выразительность), объяснение. Программа считает баллы и предлагает оценку.</div>
+      <div style="margin:6px 0 0 26px;display:flex;gap:8px;align-items:center"><span class="muted" style="font-size:14px">Норматив на практическое задание, мин</span><input type="number" id="fnorm" min="5" max="300" value="${st.practicalNorm || 30}" style="width:90px"></div>
+    </div>
     ${needSet ? `<p class="muted">Своих наборов билетов пока нет — выберите аттестацию из программы или <a href="#" onclick="go('sets')">загрузите набор</a>.</p>` : ""}
     <div style="margin-top:18px"><button class="b p" onclick="startSession()" ${!S.groups.length || needSet ? "disabled" : ""}>Начать</button></div>
   </div>`;
@@ -551,6 +731,8 @@ function startSession() {
     minutes: Math.max(1, +($("fmin") || {}).value || 20), noRepeat: $("fnorep") ? $("fnorep").checked : true, allowRedraw: $("fredraw") ? $("fredraw").checked : false,
     roster: g.students.map((x) => ({ id: x.id, name: x.name })), results: [], finished: false,
   });
+  if ($("fprac").checked) a.practical = { norm: Math.max(1, +$("fnorm").value || 30) };
+  S.settings.practical = !!a.practical; S.settings.practicalNorm = Math.max(1, +$("fnorm").value || 30);
   S.settings.teacher = a.teacher; if (!it || it.tickets.length) S.settings.minutes = a.minutes;
   if (it && it.type === "pm") S.settings.pmCommission = a.commission;
   preset = null; S.sessions.push(a); S.activeId = a.id; selStudent = null; save(); render();
@@ -559,7 +741,7 @@ function finishSession() {
   const a = active();
   const left = a.roster.filter((s) => { const r = a.results.find((x) => x.studentId === s.id); return !r || !r.grade; }).length;
   if (left && !confirm(`Без оценки: ${left} чел. Они попадут в протокол как «Не явился». Завершить?`)) return;
-  a.roster.forEach((s) => { let r = a.results.find((x) => x.studentId === s.id); if (!r) { r = { studentId: s.id, name: s.name, ticketN: null }; a.results.push(r); } if (!r.grade) r.grade = "Не явился"; });
+  a.roster.forEach((s) => { let r = a.results.find((x) => x.studentId === s.id); if (!r) { r = { studentId: s.id, name: s.name, ticketN: null }; a.results.push(r); } if (r.admit === false) r.grade = "Не допущен"; else if (!r.grade) r.grade = "Не явился"; });
   a.finished = true; a.finishedAt = Date.now(); S.activeId = null; protoId = a.id; save(); go("proto");
 }
 
@@ -573,11 +755,31 @@ function protoData(a) {
     let g = a.type === "zach" ? (r.grade || "") : (gradeWord[r.grade] || r.grade || "");
     if (a.type === "pm" && ["5", "4", "3"].includes(r.grade)) g += " — ВД освоен";
     if (a.type === "pm" && r.grade === "2") g += " — ВД не освоен";
-    return { n: i + 1, name: s.name, ticket: tk, time: fmtTime(r.start), grade: g, comment: r.comment || "" };
+    const pc = prLine(a, r);
+    if (pc && r.grade && r.grade !== "Не явился") g += ` (${num(pc.total)} б.)`;
+    let cm = r.comment || "";
+    if (a.finished && FAIL.includes(r.grade)) cm = (cm ? cm + "; " : "") + (retakeOf(a.id) ? "направлен на пересдачу" : "на пересдачу");
+    return { n: i + 1, name: s.name, ticket: tk, time: fmtTime(r.start), grade: g, comment: cm };
   });
+  let practical = null;
+  if (a.practical) {
+    const tbw = { ok: "соблюдена", warn: "замечание", stop: "нарушение" };
+    practical = {
+      title: `Практическая часть: баллы по критериям (норматив времени ${a.practical.norm} мин)`,
+      head: ["№", "Фамилия, имя", "ТБ", "А /15", "Б /20", "Время, мин", "В /10", "Г /50", "Д /5", "Итого /100"],
+      rows: a.roster.map((s, i) => {
+        const r = a.results.find((x) => x.studentId === s.id) || {};
+        const c = prLine(a, r);
+        if (!c || r.grade === "Не явился" || r.grade === "Не допущен") return [String(i + 1), s.name, "—", "", "", "", "", "", "", r.grade === "Не явился" ? "не явился" : r.grade === "Не допущен" ? "не допущен" : "—"];
+        return [String(i + 1), s.name, tbw[r.pr.tb] || "—", num(c.A), num(c.B), c.mins == null ? "—" : String(c.mins), String(c.mins == null ? 0 : prTimePts(c.mins, c.norm)), num(c.G), String(c.D), num(c.total)];
+      }),
+      note: ["А — организация рабочего места; Б — последовательность постановки света; В — время; Г — результат: соответствие заданию, свет, экспозиция, композиция, выразительность (по 10); Д — объяснение решений.",
+        "Зачтено: от 60 баллов, при этом блок Г не меньше 25 из 50 и нет неустранённых нарушений техники безопасности."],
+    };
+  }
   const gs = a.roster.map((s) => (a.results.find((x) => x.studentId === s.id) || {}).grade);
   const cnt = (v) => gs.filter((x) => x === v).length;
-  const present = gs.filter((x) => x && x !== "Не явился").length;
+  const present = gs.filter((x) => x && x !== "Не явился" && x !== "Не допущен").length;
   let summary;
   if (a.type === "zach") {
     summary = [`Всего в группе: ${a.roster.length}. Явились: ${present}. Не явились: ${cnt("Не явился")}.`, `Зачтено: ${cnt("Зачтено")}. Не зачтено: ${cnt("Не зачтено")}.`,
@@ -589,15 +791,19 @@ function protoData(a) {
       `«5» — ${cnt("5")}, «4» — ${cnt("4")}, «3» — ${cnt("3")}, «2» — ${cnt("2")}. Средний балл: ${avg}.`,
       `Успеваемость: ${present ? Math.round((cnt("5") + cnt("4") + cnt("3")) / present * 100) : 0}%. Качество знаний: ${present ? Math.round((cnt("5") + cnt("4")) / present * 100) : 0}%.`];
   }
+  summary[0] = summary[0].replace(/\.$/, "") + (cnt("Не допущен") ? `. Не допущены: ${cnt("Не допущен")}.` : ".");
+  const failN = gs.filter((x) => FAIL.includes(x)).length;
+  if (failN) summary.push(`На пересдачу: ${failN} чел.`);
   if (a.type === "pm") summary.push(`Вид деятельности освоен: ${cnt("5") + cnt("4") + cnt("3")}, не освоен: ${cnt("2")}.`);
   let subject = "", info = "";
   if (a.code) {
     subject = a.group === "Практики" ? `по практике ${a.code} «${a.discipline}»` : a.type === "pm" ? `по профессиональному модулю ПМ.01 ${a.discipline.replace(/^Экзамен по модулю /, "")} (${a.code})` : `по ${a.code} «${a.discipline}»`;
     info = `Группа: ${a.groupName}    Курс: ${a.course}    Семестр: ${a.sem}` + (a.noTickets ? "" : "    Билеты по рабочей программе");
   }
-  const fileName = (a.code ? `Протокол_${a.groupName}_${a.code}_${a.sem}сем_${fmtDate(a.date)}.docx` : `Протокол_${a.groupName}_${a.setName}_${fmtDate(a.date)}.docx`).replace(/\s+/g, "_");
-  return { college: S.settings.college, title: TITLES[a.type], discipline: a.discipline, group: a.groupName, set: a.setName, date: fmtDate(a.date),
-    teacher: a.teacher, commission: a.commission, subject, info, rows, summary, fileName };
+  const fileName = (a.retakeOf ? "Пересдача_" : "") + (a.code ? `Протокол_${a.groupName}_${a.code}_${a.sem}сем_${fmtDate(a.date)}.docx` : `Протокол_${a.groupName}_${a.setName}_${fmtDate(a.date)}.docx`).replace(/\s+/g, "_");
+  if (a.retakeOf) { const o = S.sessions.find((x) => x.id === a.retakeOf); info = (info ? info + "    " : "") + `Пересдача${a.retakeNo > 1 ? " № " + a.retakeNo : ""}${o ? ` (первичная аттестация ${fmtDate(o.date)})` : ""}`; }
+  return { college: S.settings.college, title: TITLES[a.type] + (a.retakeOf ? " (ПЕРЕСДАЧА)" : ""), discipline: a.discipline, group: a.groupName, set: a.setName, date: fmtDate(a.date),
+    teacher: a.teacher, commission: a.commission, subject, info, rows, summary, fileName, practical };
 }
 function rProto() {
   const a = S.sessions.find((x) => x.id === protoId); if (!a) return go("history");
@@ -609,6 +815,7 @@ function rProto() {
     <button class="b" onclick="fetch('/api/open-folder')">Папка протоколов</button>
     <button class="b" onclick="window.print()">Печать</button>
     ${a.finished ? `<button class="b" onclick="reopen('${a.id}')">Вернуться к зачёту</button>` : ""}
+    ${a.finished && failedOf(a).length ? (retakeOf(a.id) ? `<button class="b" onclick="openRetake('${a.id}')">Пересдача (${failedOf(a).length} чел.) →</button>` : `<button class="b p" onclick="makeRetake('${a.id}')">Назначить пересдачу (${failedOf(a).length} чел.)</button>`) : ""}
   </div>
   <div class="card proto">
     <p style="text-align:center;font-weight:600">${esc(p.college)}</p>
@@ -621,6 +828,10 @@ function rProto() {
     <table class="tbl" style="margin:12px 0"><tr><th>№</th><th>Фамилия, имя</th><th>№ билета</th><th>Время</th><th>Оценка</th><th>Примечание</th></tr>
     ${p.rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.name)}</td><td>${esc(r.ticket)}</td><td>${r.time}</td><td><b>${esc(r.grade)}</b></td><td>${esc(r.comment)}</td></tr>`).join("")}</table>
     ${p.summary.map((s) => `<p>${esc(s)}</p>`).join("")}
+    ${p.practical ? `<p style="margin-top:18px;font-weight:600">${esc(p.practical.title)}</p>
+    <table class="tbl" style="margin:8px 0;font-size:14px"><tr>${p.practical.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>
+    ${p.practical.rows.map((r) => `<tr>${r.map((v, j) => `<td>${j === 9 ? `<b>${esc(v)}</b>` : esc(v)}</td>`).join("")}</tr>`).join("")}</table>
+    ${p.practical.note.map((s) => `<p class="muted" style="font-size:13px">${esc(s)}</p>`).join("")}` : ""}
     <p style="margin-top:28px">Преподаватель: ____________________ / ${esc(p.teacher)} /</p>
     ${p.commission ? `<p>Члены комиссии: ____________________</p>` : ""}
   </div>`;
@@ -631,6 +842,22 @@ async function downloadDocx(id) {
   if (!r.ok) { alert(await r.text()); return; }
   toast("Протокол сохранён в «Документы → Протоколы зачётов» и открывается в Word");
 }
+function failedOf(a) { return a.roster.filter((s) => FAIL.includes((a.results.find((x) => x.studentId === s.id) || {}).grade)); }
+function retakeOf(id) { return S.sessions.find((x) => x.retakeOf === id) || null; }
+function openRetake(id) { const r = retakeOf(id); if (r.finished) { protoId = r.id; go("proto"); } else reopen(r.id); }
+function makeRetake(id) {
+  const o = S.sessions.find((x) => x.id === id); const fl = failedOf(o);
+  if (active() && !confirm("Сейчас идёт другой зачёт. Он сохранится в «Протоколах». Начать пересдачу?")) return;
+  const d = prompt(`Пересдача: ${fl.length} чел.\n${fl.map((s) => s.name).join("\n")}\n\nДата пересдачи (ДД.ММ.ГГГГ):`, fmtDate(today()));
+  if (d === null) return;
+  const m = d.trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  const date = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : today();
+  const keys = ["type", "catalogId", "code", "sem", "course", "group", "note", "setId", "setName", "discipline", "ticketsSnapshot", "noTickets", "groupId", "groupName", "teacher", "commission", "minutes", "noRepeat", "allowRedraw", "practical"];
+  const a = { id: uid(), date, retakeOf: o.id, retakeNo: (o.retakeNo || 0) + 1, roster: fl.map((s) => ({ id: s.id, name: s.name })), results: [], finished: false };
+  keys.forEach((k) => { if (o[k] !== undefined) a[k] = JSON.parse(JSON.stringify(o[k])); });
+  S.sessions.push(a); S.activeId = a.id; selStudent = null; admitView = false; save(); go("exam");
+  toast("Пересдача начата — те же билеты и настройки");
+}
 function reopen(id) { const a = S.sessions.find((x) => x.id === id); a.finished = false; S.activeId = id; selStudent = null; save(); go("exam"); }
 
 function rHistory() {
@@ -639,8 +866,8 @@ function rHistory() {
   <h2>Протоколы</h2>
   <div class="card">
   ${list.length ? `<table class="tbl"><tr><th>Дата</th><th>Вид</th><th>Группа</th><th>Дисциплина / билеты</th><th>Статус</th><th></th></tr>
-  ${list.map((a) => `<tr><td>${fmtDate(a.date)}</td><td>${TYPES[a.type]}</td><td>${esc(a.groupName)}</td><td>${a.code ? esc(a.code + " " + a.discipline + ", " + a.sem + " сем.") : esc(a.setName)}</td>
-    <td>${a.id === S.activeId ? `<span class="pill wait">идёт</span>` : a.finished ? `<span class="pill ok">завершён</span>` : `<span class="pill">не завершён</span>`}</td>
+  ${list.map((a) => `<tr><td>${fmtDate(a.date)}</td><td>${a.retakeOf ? "Пересдача: " : ""}${TYPES[a.type]}</td><td>${esc(a.groupName)}</td><td>${a.code ? esc(a.code + " " + a.discipline + ", " + a.sem + " сем.") : esc(a.setName)}</td>
+    <td>${a.id === S.activeId ? `<span class="pill wait">идёт</span>` : a.finished ? `<span class="pill ok">завершён</span>${failedOf(a).length ? ` <span class="pill ${retakeOf(a.id) ? "" : "bad"}">${retakeOf(a.id) ? "пересдача назначена" : "на пересдачу: " + failedOf(a).length}</span>` : ""}` : `<span class="pill">не завершён</span>`}</td>
     <td style="text-align:right">${a.id === S.activeId ? `<button class="b sm" onclick="go('exam')">Открыть</button>` : a.finished ? `<button class="b sm" onclick="protoId='${a.id}';go('proto')">Протокол</button>` : `<button class="b sm" onclick="reopen('${a.id}')">Продолжить</button>`}
     <button class="b sm danger" onclick="delSession('${a.id}')">✕</button></td></tr>`).join("")}</table>` : `<p class="muted">Протоколов пока нет.</p>`}
   </div>`;

@@ -378,6 +378,15 @@ type Proto struct {
 	Rows       []ProtoRow `json:"rows"`
 	Summary    []string   `json:"summary"`
 	FileName   string     `json:"fileName"`
+	Practical  *PracTable `json:"practical"`
+}
+
+// PracTable — таблица баллов практической части (оценочный лист по критериям).
+type PracTable struct {
+	Title string     `json:"title"`
+	Head  []string   `json:"head"`
+	Rows  [][]string `json:"rows"`
+	Note  []string   `json:"note"`
 }
 
 func esc(s string) string {
@@ -460,6 +469,45 @@ func handleProtocol(w http.ResponseWriter, r *http.Request) {
 	body.WriteString(para("", false, 24, ""))
 	for _, s := range p.Summary {
 		body.WriteString(para(s, false, 24, ""))
+	}
+	if pt := p.Practical; pt != nil && len(pt.Head) > 0 {
+		body.WriteString(para("", false, 24, ""))
+		body.WriteString(para(pt.Title, true, 24, ""))
+		pw := []int{400, 2455, 1000, 700, 700, 800, 700, 800, 600, 900}
+		if len(pw) != len(pt.Head) {
+			pw = make([]int, len(pt.Head))
+			for i := range pw {
+				pw[i] = 9855 / len(pt.Head)
+			}
+		}
+		body.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="9855" w:type="dxa"/><w:tblBorders>`)
+		for _, s := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
+			body.WriteString(`<w:` + s + ` w:val="single" w:sz="4" w:space="0" w:color="000000"/>`)
+		}
+		body.WriteString(`</w:tblBorders><w:tblCellMar><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>`)
+		for _, x := range pw {
+			body.WriteString(fmt.Sprintf(`<w:gridCol w:w="%d"/>`, x))
+		}
+		body.WriteString(`</w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr>`)
+		for i, h := range pt.Head {
+			body.WriteString(tcell(h, pw[i], true, true))
+		}
+		body.WriteString(`</w:tr>`)
+		for _, row := range pt.Rows {
+			body.WriteString(`<w:tr><w:trPr><w:cantSplit/></w:trPr>`)
+			for i := range pt.Head {
+				v := ""
+				if i < len(row) {
+					v = row[i]
+				}
+				body.WriteString(tcell(v, pw[i], i == len(pt.Head)-1, false))
+			}
+			body.WriteString(`</w:tr>`)
+		}
+		body.WriteString(`</w:tbl>`)
+		for _, n := range pt.Note {
+			body.WriteString(para(n, false, 20, ""))
+		}
 	}
 	body.WriteString(para("", false, 24, ""))
 	body.WriteString(para("Преподаватель: ____________________ / "+p.Teacher+" /", false, 24, ""))
